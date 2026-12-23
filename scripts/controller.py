@@ -2,7 +2,7 @@
 Simple web simulator for pixelfx effects using a MockStrip-like in-memory strip.
 
 Run:
-    ./venv/bin/python scripts/web_sim.py
+    ./venv/bin/python scripts/controller.py
 
 Then open:
     http://localhost:8765
@@ -1889,7 +1889,8 @@ def coerce_effect_params(name: str, params, theme_name: str = DEFAULT_THEME) -> 
     return out
 
 
-DB_PATH = Path(os.environ.get("PIXELFX_DB", "./db/lights.db"))
+_DEFAULT_DB = Path(__file__).resolve().parent.parent / "db" / "lights.db"
+DB_PATH = Path(os.environ.get("PIXELFX_DB", str(_DEFAULT_DB)))
 
 STRIP_DEFAULTS: dict = {
     "name": "Main strip",

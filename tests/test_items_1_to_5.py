@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 
 def load_websim(tmp_path):
     os.environ["PIXELFX_DB"] = str(tmp_path / "lights.db")
-    import examples.web_sim as ws
+    import scripts.controller as ws
 
     ws = importlib.reload(ws)
     ws.init_db()
