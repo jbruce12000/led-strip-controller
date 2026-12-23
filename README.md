@@ -1,4 +1,4 @@
-# pixelfx
+# LED Strip Controller
 
 A small Python library of animation effects and color utilities for NeoPixel / WS2812 LED strips, built on top of Adafruit CircuitPython NeoPixel. It includes a local browser-based simulator so you can preview effects on a virtual strip before running them on Raspberry Pi hardware.
 
@@ -34,7 +34,7 @@ source venv/bin/activate
 Run the simulator from the project root:
 
 ```bash
-./venv/bin/python scripts/web_sim.py
+./venv/bin/python scripts/controller.py
 ```
 
 Then open <http://localhost:8765>. Set `PORT=<port>` to use a different port. The server binds `0.0.0.0` by default and prints the auto-detected LAN URL; set `HOST=<ip>` to override the bind address.
@@ -175,7 +175,7 @@ The values in that script (`PIN`, `NUM_PIXELS`, `ORDER`) correspond to the setti
 
 - `scripts/demo_hardware.py` – real hardware demo (edit pin/count for your setup)
 - `scripts/demo_mock.py` – runs locally with a fake in-memory strip (no LEDs)
-- `scripts/web_sim.py` – browser simulator with effects, sequences, controllers, and groups tabs
+- `scripts/controller.py` – browser simulator with effects, sequences, controllers, and groups tabs
 
 Run the mock demo:
 
