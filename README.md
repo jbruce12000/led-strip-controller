@@ -1,3 +1,5 @@
+![LED strip controller](docs/leds.png)
+
 # LED Strip Controller
 
 A small Python library of animation effects and color utilities for NeoPixel / WS2812 LED strips, built on top of Adafruit CircuitPython NeoPixel. It includes a local browser-based simulator so you can preview effects on a virtual strip before running them on Raspberry Pi hardware.
