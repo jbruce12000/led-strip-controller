@@ -179,6 +179,10 @@ The values in that script (`PIN`, `NUM_PIXELS`, `ORDER`) correspond to the setti
 - `scripts/demo_mock.py` – runs locally with a fake in-memory strip (no LEDs)
 - `scripts/controller.py` – browser simulator with effects, sequences, controllers, and groups tabs
 
+The simulator's implementation lives in `scripts/pixelfx_web/` (`config.py`, `themes.py`,
+`db.py`, `hardware.py`, `strips.py`, `simulator.py`, `http_handler.py`, and `ui/` assets);
+`scripts/controller.py` is the entry point and re-exports its public API.
+
 Run the mock demo:
 
 ```bash

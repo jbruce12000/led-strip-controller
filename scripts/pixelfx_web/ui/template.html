@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pixelfx simulator</title>
+  <style>
+__CSS__
+  </style>
+</head>
+<body>
+  <h1>pixelfx mock strip simulator</h1>
+  <p>Runs real Python <code>pixelfx</code> effects on a virtual strip and streams frames to this page.</p>
+
+  <div class="row">
+    <label>Pixels <input id="n" type="number" value="100" min="1" max="300" /></label>
+    <label>Theme
+      <select id="theme">
+        <option value="classic">Classic</option>
+      </select>
+    </label>
+    <button id="stopBtn" class="danger" onclick="stopAll()">Stop</button>
+    <span id="status">Idle</span>
+  </div>
+
+  <div id="strip"></div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="effectsTab" onclick="showTab('effectsTab', this)">Effects</button>
+    <button class="tab-btn" data-tab="sequenceTab" onclick="showTab('sequenceTab', this)">Sequences</button>
+    <button class="tab-btn" data-tab="configTab" onclick="showTab('configTab', this)">Controllers</button>
+    <button class="tab-btn" data-tab="groupsTab" onclick="showTab('groupsTab', this)">Groups</button>
+  </div>
+
+  <div id="effectsTab" class="tab-panel active">
+    <div class="row">
+      <span class="muted">Click an effect to run it using the selected theme, or tune parameters below and run it.</span>
+    </div>
+    <div class="controls" id="controls">
+      <button onclick="runEffect('clear')">clear</button>
+    </div>
+    <div class="panel">
+      <h2>Effect parameters</h2>
+      <div class="row">
+        <label>Effect <select id="paramEffect" onchange="loadEffectParams(this.value)"></select></label>
+        <button onclick="runConfiguredEffect()">Run with parameters</button>
+        <span class="muted">Colors accept hex (<code>#ff0000</code>) or <code>r,g,b</code>.</span>
+      </div>
+      <div id="paramFields" class="row"></div>
+    </div>
+  </div>
+
+  <div id="sequenceTab" class="tab-panel">
+    <div class="panel">
+      <h2>Sequence builder</h2>
+      <div class="row">
+        <label>Name <input id="seqName" type="text" value="New sequence" /></label>
+        <label>Playlist loops <input id="seqRepeat" type="number" min="0" max="999" value="0" /></label>
+        <span class="muted">0 = loop forever. Each item runs for its cycle count before moving to the next. Assign this sequence to a group on the Groups tab to run it.</span>
+      </div>
+
+      <div class="row">
+        <label>Step type
+          <select id="seqKind" onchange="toggleStepKind()">
+            <option value="effect">Effect</option>
+            <option value="sequence">Saved sequence</option>
+          </select>
+        </label>
+        <label id="seqEffectLabel">Effect <select id="seqEffect"></select></label>
+        <label id="seqRefLabel" style="display:none;">Saved sequence <select id="seqRef"></select></label>
+        <label>Theme <select id="seqTheme"></select></label>
+        <label>Cycles <input id="seqCycles" type="number" min="1" max="100" value="1" /></label>
+        <button onclick="addSequenceItem()">Add step</button>
+      </div>
+      <div id="seqWarning" class="warning" style="display:none;"></div>
+
+      <table class="seq-items">
+        <thead>
+          <tr>
+            <th style="width: 34%">Effect</th>
+            <th style="width: 18%">Theme</th>
+            <th style="width: 10%">Cycles</th>
+            <th style="width: 20%">Parameters</th>
+            <th style="width: 8%">Order</th>
+            <th style="width: 10%">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="seqItemsBody">
+          <tr><td colspan="6" class="muted">No steps yet. Add effects to build a sequence.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="row" style="margin-top: 12px;">
+        <button class="primary" onclick="saveSequence()">Save sequence</button>
+        <button onclick="undoSequenceChange()">Undo</button>
+        <button onclick="newSequence()">New</button>
+        <span class="muted" id="seqMeta">Unsaved sequence</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row" style="justify-content: space-between;">
+        <h2>Saved sequences</h2>
+        <div class="row" style="margin: 0;">
+          <button class="small" onclick="exportSequences()">Export JSON</button>
+          <button class="small" onclick="document.getElementById('seqImportFile').click()">Import JSON</button>
+          <input id="seqImportFile" type="file" accept="application/json,.json" style="display:none;" onchange="importSequencesFile(this)" />
+        </div>
+      </div>
+      <div id="savedSequences" class="saved-list"></div>
+    </div>
+  </div>
+
+  <div id="configTab" class="tab-panel">
+    <div class="panel">
+      <h2>Controllers (Raspberry Pi strips)</h2>
+      <div class="muted">Settings for physical LED strip controllers. The active strip's pixel count is used by the simulator.</div>
+      <div class="row" style="margin-top: 10px;">
+        <label>Name <input id="cfgName" type="text" value="Main strip" /></label>
+        <label>GPIO pin
+          <select id="cfgPin">
+            <option value="D18">D18 (GPIO 18)</option>
+            <option value="D12">D12 (GPIO 12)</option>
+            <option value="D13">D13 (GPIO 13)</option>
+            <option value="D19">D19 (GPIO 19)</option>
+            <option value="D21">D21 (GPIO 21)</option>
+            <option value="D10">D10 (GPIO 10)</option>
+            <option value="D4">D4 (GPIO 4)</option>
+          </select>
+        </label>
+        <label>Pixels <input id="cfgPixels" type="number" min="1" max="300" value="100" /></label>
+      </div>
+      <div class="row">
+        <label>Pixel order
+          <select id="cfgOrder">
+            <option value="GRB">GRB (WS2812 common)</option>
+            <option value="RGB">RGB</option>
+            <option value="BGR">BGR</option>
+            <option value="BRG">BRG</option>
+            <option value="RGBW">RGBW</option>
+            <option value="GRBW">GRBW</option>
+          </select>
+        </label>
+        <label>Chipset
+          <select id="cfgChipset">
+            <option value="WS2812B">WS2812B</option>
+            <option value="WS2811">WS2811</option>
+            <option value="SK6812">SK6812</option>
+            <option value="NEOPIXEL">NeoPixel</option>
+          </select>
+        </label>
+        <label>Frequency (Hz) <input id="cfgFrequency" type="number" min="1" value="800000" /></label>
+        <label>DMA channel <input id="cfgDma" type="number" min="0" max="15" value="10" /></label>
+      </div>
+      <div class="row">
+        <label><input id="cfgInvert" type="checkbox" /> Invert signal</label>
+        <label><input id="cfgActive" type="checkbox" /> Active strip</label>
+      </div>
+      <div class="row">
+        <label><input id="cfgHardwareEnabled" type="checkbox" /> Enable physical hardware output</label>
+        <label>Backend
+          <select id="cfgHardwareBackend">
+            <option value="auto">Auto</option>
+            <option value="neopixel">Adafruit NeoPixel (board)</option>
+            <option value="rpi_ws281x">rpi_ws281x</option>
+          </select>
+        </label>
+        <button class="small" onclick="testHardware()">Test hardware</button>
+        <span class="muted">Requires Raspberry Pi / LED driver support. The browser preview always runs.</span>
+      </div>
+      <div class="row">
+        <button class="primary" onclick="saveStrip()">Save strip</button>
+        <button onclick="newStrip()">New</button>
+        <span class="muted" id="cfgMeta">Unsaved strip</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Configured strips</h2>
+      <div id="savedStrips" class="saved-list"></div>
+    </div>
+  </div>
+
+  <div id="groupsTab" class="tab-panel">
+    <div class="panel">
+      <h2>Controller groups</h2>
+      <div class="muted">A group contains one or more configured strips. Attach a sequence to a group on the Sequences tab to run it synchronized across those strips. A strip can belong to only one group; selecting it here moves it out of any other group.</div>
+      <div class="row" style="margin-top: 10px;">
+        <label>Group name <input id="grpName" type="text" value="New group" /></label>
+        <label>Sequence <select id="grpSequence"><option value="">(no sequence)</option></select></label>
+        <button onclick="saveGroup()">Save group</button>
+        <button onclick="runCurrentGroup()">Run group</button>
+        <button onclick="newGroup()">New</button>
+        <span class="muted" id="grpMeta">Unsaved group</span>
+      </div>
+      <div class="row">
+        <label><input id="grpHoursEnabled" type="checkbox" onchange="toggleGroupHoursInputs()" /> Enable hours of operation</label>
+        <label>On at <input id="grpHoursStart" type="time" value="00:00" /></label>
+        <label>Off at <input id="grpHoursEnd" type="time" value="23:59" /></label>
+        <span class="muted">Local time window for all strips in this group.</span>
+      </div>
+      <div id="grpStrips" class="link-grid"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Saved groups</h2>
+      <div id="savedGroups" class="saved-list"></div>
+    </div>
+  </div>
+
+  <script>
+__JS__
+  </script>
+</body>
+</html>

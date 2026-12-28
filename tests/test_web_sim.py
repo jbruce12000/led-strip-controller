@@ -1,9 +1,13 @@
 import importlib
+import json
 import os
+import socket
 import sys
 import tempfile
+import threading
 import time
 from datetime import datetime
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -288,3 +292,119 @@ def test_scheduler_reports_open_close_without_linked_sequence_auto_run(ws):
     assert stops == [True]
     assert clears == ["AutoStrip"]
     assert ws.SCHEDULER.state[group["id"]] is False
+
+
+def test_stream_client_coalesces_frames_and_bounds_status(ws):
+    client = ws._StreamClient(max_frames=1, max_status=3)
+    for i in range(100):
+        client.put({"type": "frame", "pixels": [(i, 0, 0)]})
+    for i in range(10):
+        client.put({"type": "status", "message": f"s{i}"})
+
+    messages = [client.get(timeout=0.01) for _ in range(4)]
+    assert [m["message"] for m in messages[:3]] == ["s7", "s8", "s9"]
+    assert messages[3]["pixels"] == [(99, 0, 0)]
+    assert client.get(timeout=0.01) is None
+    client.close()
+    assert client.get(timeout=0.01) is None
+
+
+def test_simulator_broadcast_keeps_only_latest_frame_per_client(ws):
+    a = ws.SIM.add_client()
+    b = ws.SIM.add_client()
+    try:
+        for i in range(50):
+            ws.SIM.broadcast({"type": "frame", "pixels": [(i, 0, 0)]})
+        assert len(a._frames) == 1
+        assert b.get(timeout=0.01)["pixels"] == [(49, 0, 0)]
+    finally:
+        ws.SIM.remove_client(a)
+        ws.SIM.remove_client(b)
+    assert a.get(timeout=0.01) is None
+    assert b.get(timeout=0.01) is None
+
+
+def test_overlapping_workers_keep_interruptible_sleep_thread_local(ws):
+    stop_a = threading.Event()
+    stop_b = threading.Event()
+    started_a = threading.Event()
+    release_a = threading.Event()
+    observed = []
+
+    def worker_a():
+        with ws._interruptible_sleep(stop_a):
+            started_a.set()
+            release_a.wait(2)
+
+    def worker_b():
+        with ws._interruptible_sleep(stop_b):
+            try:
+                ws.effects._sleep(0.01)
+                observed.append("slept")
+            except ws.StopEffect:
+                observed.append("aborted")
+            release_a.set()
+
+    ta = threading.Thread(target=worker_a)
+    tb = threading.Thread(target=worker_b)
+    ta.start()
+    assert started_a.wait(2)
+    tb.start()
+    ta.join(2)
+    tb.join(2)
+    assert observed == ["slept"]
+    stop_a.set()
+    stop_b.set()
+    # A's already-set stop event must never leak into other threads.
+    ws.effects._sleep(0.001)
+
+
+def test_repeated_stops_do_not_break_later_effects(ws):
+    frames = []
+    original_broadcast = ws.SIM.broadcast
+
+    def record(msg):
+        if msg.get("type") == "frame":
+            frames.append(msg)
+        return original_broadcast(msg)
+
+    ws.SIM.broadcast = record
+    try:
+        params = {"times": 2, "on_time": 0.02, "off_time": 0.02}
+        for _ in range(5):
+            assert ws.SIM.start_effect("blink", 5, "classic", params=params) is True
+            time.sleep(0.01)
+            ws.SIM.stop_current()
+            assert wait_for_idle(ws.SIM)
+        frames.clear()
+        assert ws.SIM.start_effect("blink", 5, "classic", params=params) is True
+        assert wait_for_idle(ws.SIM)
+        assert frames
+        assert not ws.SIM.status.startswith("Error:")
+    finally:
+        ws.SIM.broadcast = original_broadcast
+
+
+def test_events_stream_replays_last_frame_on_connect(ws):
+    ws.SIM.last_frame = [(1, 2, 3), (4, 5, 6)]
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ws.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as sock:
+            sock.settimeout(2)
+            sock.sendall(b"GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            data = b""
+            while b"\r\n\r\n" not in data or b"\n\n" not in data.split(b"\r\n\r\n", 1)[1]:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+            line = next(line for line in data.split(b"\n") if line.startswith(b"data: "))
+            msg = json.loads(line[len(b"data: "):].decode("utf-8"))
+            assert msg["type"] == "status"
+            assert msg["frame"] == [[1, 2, 3], [4, 5, 6]]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(2)
