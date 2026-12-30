@@ -46,7 +46,11 @@ def run_frames(name, theme_name, params=None):
 def test_every_effect_changes_colors_on_repeat_runs(theme_name, monkeypatch):
     monkeypatch.setattr(effects, "_sleep", lambda _s: None)
     for name in themes.discover_effects():
-        if name in {"clear", "clear_random", "clear_sweep", "clear_accordian", "clear_push"}:
+        if name in {
+            "clear", "clear_random", "clear_sweep", "clear_accordian", "clear_push",
+            "clear_fade", "clear_center", "clear_sparkle_fade", "clear_flicker",
+            "clear_split_push", "clear_crt",
+        }:
             continue
         first = run_frames(name, theme_name)
         second = run_frames(name, theme_name)

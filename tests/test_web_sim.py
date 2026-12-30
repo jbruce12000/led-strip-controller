@@ -409,7 +409,7 @@ def test_repeated_stops_do_not_break_later_effects(ws):
 def test_events_stream_replays_last_frame_on_connect(ws):
     ws.SIM.last_frame = [(1, 2, 3), (4, 5, 6)]
     server = ThreadingHTTPServer(("127.0.0.1", 0), ws.Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     try:
         with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as sock:

@@ -163,6 +163,195 @@ def clear_push(pixels, duration_ms: int = 5000, direction: str = "random") -> No
         _sleep(step_delay)
 
 
+def clear_fade(pixels, duration_ms: int = 2000, steps: int = 40) -> None:
+    """Smoothly fade all currently displayed pixels down to black together.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total fade duration in milliseconds (default 2s).
+        steps: Number of dimming frames (default 40).
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    num_steps = max(1, int(steps))
+    initial = [normalize_color(pixels[i]) for i in range(n)]
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / num_steps
+    for step in range(1, num_steps + 1):
+        factor = 1.0 - (step / num_steps)
+        if step == num_steps:
+            pixels.fill(BLACK)
+        else:
+            for i, (r, g, b) in enumerate(initial):
+                pixels[i] = (int(r * factor), int(g * factor), int(b * factor))
+        _show(pixels)
+        _sleep(step_delay)
+
+
+def clear_center(pixels, duration_ms: int = 2000, direction: str = "out") -> None:
+    """Clear pixels symmetrically from the center outward or from edges inward.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total time to clear all pixels (default 2s).
+        direction: "out" (center to edges), "in" (edges to center), or "random".
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    choice = str(direction if direction is not None else "out").lower().strip()
+    if choice in ("", "random"):
+        outward = random.choice((True, False))
+    elif choice == "out":
+        outward = True
+    elif choice == "in":
+        outward = False
+    else:
+        raise ValueError("direction must be 'out', 'in', or 'random'")
+    max_steps = (n + 1) // 2
+    mid_left = (n - 1) // 2
+    mid_right = n // 2
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / max(1, max_steps)
+    for step in range(max_steps):
+        if outward:
+            left = mid_left - step
+            right = mid_right + step
+        else:
+            left = step
+            right = n - 1 - step
+        if 0 <= left < n:
+            pixels[left] = BLACK
+        if 0 <= right < n:
+            pixels[right] = BLACK
+        _show(pixels)
+        _sleep(step_delay)
+
+
+def clear_sparkle_fade(pixels, duration_ms: int = 3000) -> None:
+    """Fade pixels to black over staggered random start times and decay rates.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total time for all pixels to reach black (default 3s).
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    num_steps = 40
+    initial = [normalize_color(pixels[i]) for i in range(n)]
+    schedules = []
+    for _ in range(n):
+        start = random.uniform(0.0, 0.55)
+        span = random.uniform(0.2, 1.0 - start)
+        schedules.append((start, span))
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / num_steps
+    for step in range(1, num_steps + 1):
+        t = step / num_steps
+        if step == num_steps:
+            pixels.fill(BLACK)
+        else:
+            for i, ((r, g, b), (start, span)) in enumerate(zip(initial, schedules)):
+                if t <= start:
+                    factor = 1.0
+                elif t >= start + span:
+                    factor = 0.0
+                else:
+                    factor = 1.0 - (t - start) / span
+                pixels[i] = (int(r * factor), int(g * factor), int(b * factor))
+        _show(pixels)
+        _sleep(step_delay)
+
+
+def clear_flicker(pixels, duration_ms: int = 2000, flickers: int = 3) -> None:
+    """Clear pixels like a dying bulb that flickers off and back on before black.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total duration in milliseconds (default 2s).
+        flickers: Number of off/on flicker cycles (default 3).
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    count = max(1, int(flickers))
+    initial = [normalize_color(pixels[i]) for i in range(n)]
+    total_frames = count * 2 + 1
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / total_frames
+    for i in range(count):
+        pixels.fill(BLACK)
+        _show(pixels)
+        _sleep(step_delay)
+        factor = max(0.15, 1.0 - (i + 1) / (count + 1))
+        for idx, (r, g, b) in enumerate(initial):
+            pixels[idx] = (int(r * factor), int(g * factor), int(b * factor))
+        _show(pixels)
+        _sleep(step_delay)
+    pixels.fill(BLACK)
+    _show(pixels)
+    _sleep(step_delay)
+
+
+def clear_split_push(pixels, duration_ms: int = 3000) -> None:
+    """Split the strip at the center and push both halves off the outer ends.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total time to push all pixels off (default 3s).
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    mid = n // 2
+    left = [normalize_color(pixels[i]) for i in range(mid)]
+    right = [normalize_color(pixels[i]) for i in range(mid, n)]
+    steps = max(len(left), len(right))
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / max(1, steps)
+    for _ in range(steps):
+        if left:
+            left = left[1:] + [BLACK]
+        if right:
+            right = [BLACK] + right[:-1]
+        for i, color in enumerate(left + right):
+            pixels[i] = color
+        _show(pixels)
+        _sleep(step_delay)
+
+
+def clear_crt(pixels, duration_ms: int = 1500) -> None:
+    """Collapse the strip to a bright center dot that fades out like a CRT.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total duration in milliseconds (default 1.5s).
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    total_s = max(0.0, float(duration_ms) / 1000.0)
+    collapse_steps = max(0, (n - 1) // 2)
+    fade_steps = 10
+    collapse_delay = (total_s * 0.65) / collapse_steps if collapse_steps > 0 else 0.0
+    fade_delay = (total_s * (0.35 if collapse_steps > 0 else 1.0)) / fade_steps
+
+    for step in range(collapse_steps):
+        pixels[step] = BLACK
+        pixels[n - 1 - step] = BLACK
+        _show(pixels)
+        _sleep(collapse_delay)
+
+    mid_left = (n - 1) // 2
+    mid_right = n // 2
+    for step in range(fade_steps):
+        factor = 1.0 - (step / (fade_steps - 1)) if fade_steps > 1 else 0.0
+        val = int(255 * factor)
+        dot = BLACK if step == fade_steps - 1 else (val, val, val)
+        pixels.fill(BLACK)
+        pixels[mid_left] = dot
+        pixels[mid_right] = dot
+        _show(pixels)
+        _sleep(fade_delay)
+
+
 def fill(pixels, color, show: bool = True) -> None:
     """Fill all pixels with a single color."""
     pixels.fill(normalize_color(color))

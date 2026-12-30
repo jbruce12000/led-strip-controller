@@ -24,7 +24,7 @@ def server(tmp_path):
     ws = importlib.reload(importlib.import_module("scripts.controller"))
     ws.init_db()
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), ws.Handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     yield ws, f"http://127.0.0.1:{httpd.server_port}"
     ws.SIM.stop_current()

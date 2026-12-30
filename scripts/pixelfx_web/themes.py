@@ -75,6 +75,12 @@ DEMO_OVERRIDES: dict[str, dict] = {
     "clear_sweep": {"kwargs": {"duration_ms": 5000, "direction": "random"}},
     "clear_accordian": {"kwargs": {"width": 19, "duration_ms": 2000}},
     "clear_push": {"kwargs": {"duration_ms": 5000, "direction": "random"}},
+    "clear_fade": {"kwargs": {"duration_ms": 2000, "steps": 40}},
+    "clear_center": {"kwargs": {"duration_ms": 2000, "direction": "out"}},
+    "clear_sparkle_fade": {"kwargs": {"duration_ms": 3000}},
+    "clear_flicker": {"kwargs": {"duration_ms": 2000, "flickers": 3}},
+    "clear_split_push": {"kwargs": {"duration_ms": 3000}},
+    "clear_crt": {"kwargs": {"duration_ms": 1500}},
 }
 
 # Extra demo variants (not 1:1 function names) can be added here if desired.

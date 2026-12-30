@@ -43,7 +43,7 @@ def ws(tmp_path):
 
 def start_server(ws):
     server = ws.ThreadingHTTPServer(("127.0.0.1", 0), ws.Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     return server, thread
 
