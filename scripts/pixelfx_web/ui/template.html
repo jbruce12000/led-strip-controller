@@ -35,19 +35,10 @@ __CSS__
 
   <div id="effectsTab" class="tab-panel active">
     <div class="row">
-      <span class="muted">Click an effect to run it using the selected theme, or tune parameters below and run it.</span>
+      <span class="muted">Click an effect to run it using the selected theme.</span>
     </div>
     <div class="controls" id="controls">
       <button onclick="runEffect('clear')">clear</button>
-    </div>
-    <div class="panel">
-      <h2>Effect parameters</h2>
-      <div class="row">
-        <label>Effect <select id="paramEffect" onchange="loadEffectParams(this.value)"></select></label>
-        <button onclick="runConfiguredEffect()">Run with parameters</button>
-        <span class="muted">Colors accept hex (<code>#ff0000</code>) or <code>r,g,b</code>.</span>
-      </div>
-      <div id="paramFields" class="row"></div>
     </div>
   </div>
 
@@ -174,25 +165,25 @@ __CSS__
       <div class="row" style="margin-top: 10px;">
         <label>Name <input id="cfgName" type="text" value="Main strip" /></label>
         <label>GPIO pin
-          <select id="cfgPin">
-            <option value="D18">D18 (GPIO 18)</option>
-            <option value="D12">D12 (GPIO 12)</option>
-            <option value="D13">D13 (GPIO 13)</option>
-            <option value="D19">D19 (GPIO 19)</option>
-            <option value="D21">D21 (GPIO 21)</option>
-            <option value="D10">D10 (GPIO 10)</option>
-            <option value="D4">D4 (GPIO 4)</option>
+          <select id="cfgPin" onchange="updateHardwareBackendUI()">
+            <option value="D18">D18 (GPIO 18, PWM0)</option>
+            <option value="D12">D12 (GPIO 12, PWM0)</option>
+            <option value="D13">D13 (GPIO 13, PWM1)</option>
+            <option value="D19">D19 (GPIO 19, PWM1)</option>
+            <option value="D21">D21 (GPIO 21, PCM)</option>
+            <option value="D10">D10 (GPIO 10, SPI)</option>
           </select>
         </label>
-        <label>Pixels <input id="cfgPixels" type="number" min="1" max="300" value="100" /></label>
+        <label>Pixels <input id="cfgPixels" type="number" min="1" max="300" value="100" onchange="updateHardwareBackendUI()" /></label>
+        <label>Max brightness <input id="cfgMaxBrightness" type="number" min="0" max="1" step="0.05" value="1" /></label>
       </div>
       <div class="row">
         <label>Pixel order
-          <select id="cfgOrder">
+          <select id="cfgOrder" onchange="updateHardwareBackendUI()">
             <option value="GRB">GRB (WS2812 common)</option>
             <option value="RGB">RGB</option>
             <option value="BGR">BGR</option>
-            <option value="BRG">BRG</option>
+            <option value="BRG">BRG (rpi_ws281x)</option>
             <option value="RGBW">RGBW</option>
             <option value="GRBW">GRBW</option>
           </select>
@@ -215,15 +206,16 @@ __CSS__
       <div class="row">
         <label><input id="cfgHardwareEnabled" type="checkbox" /> Enable physical hardware output</label>
         <label>Backend
-          <select id="cfgHardwareBackend">
+          <select id="cfgHardwareBackend" onchange="updateHardwareBackendUI()">
             <option value="auto">Auto</option>
             <option value="neopixel">Adafruit NeoPixel (board)</option>
             <option value="rpi_ws281x">rpi_ws281x</option>
           </select>
         </label>
-        <button class="small" onclick="testHardware()">Test hardware</button>
-        <span class="muted">Requires Raspberry Pi / LED driver support. The browser preview always runs.</span>
+        <button class="small" onclick="testHardware()">Save &amp; test hardware</button>
+        <span class="muted">Requires Raspberry Pi (Pi 1–4) with <code>sudo</code> for PWM/DMA. Try max brightness <code>0.3</code> for first bench tests.</span>
       </div>
+      <div id="cfgBackendNote" class="muted"></div>
       <div class="row">
         <button class="primary" onclick="saveStrip()">Save strip</button>
         <button onclick="newStrip()">New</button>

@@ -28,6 +28,7 @@ STRIP_DEFAULTS: dict = {
     "is_active": False,
     "hardware_enabled": False,
     "hardware_backend": "auto",
+    "max_brightness": 1.0,
 }
 GROUP_DEFAULTS: dict = {
     "name": "New group",
@@ -38,7 +39,7 @@ GROUP_DEFAULTS: dict = {
 GROUP_COLUMNS = "id, name, sequence_id, hours_enabled, hours_start, hours_end, created_at, updated_at"
 STRIP_COLUMNS = (
     "id, name, pin, num_pixels, pixel_order, chipset, frequency, dma, invert, is_active, "
-    "hardware_enabled, hardware_backend, created_at, updated_at"
+    "hardware_enabled, hardware_backend, max_brightness, created_at, updated_at"
 )
 VALID_PIXEL_ORDERS = {"RGB", "GRB", "BGR", "BRG", "RGBW", "GRBW"}
 VALID_CHIPSETS = {"WS2812B", "WS2811", "SK6812", "NEOPIXEL"}
@@ -93,6 +94,7 @@ def init_db() -> None:
                 is_active INTEGER NOT NULL DEFAULT 0,
                 hardware_enabled INTEGER NOT NULL DEFAULT 0,
                 hardware_backend TEXT NOT NULL DEFAULT 'auto',
+                max_brightness REAL NOT NULL DEFAULT 1.0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
@@ -203,6 +205,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE strips ADD COLUMN hardware_enabled INTEGER NOT NULL DEFAULT 0")
         if "hardware_backend" not in columns:
             conn.execute("ALTER TABLE strips ADD COLUMN hardware_backend TEXT NOT NULL DEFAULT 'auto'")
+        if "max_brightness" not in columns:
+            conn.execute("ALTER TABLE strips ADD COLUMN max_brightness REAL NOT NULL DEFAULT 1.0")
 
         # Add group columns for databases created before groups owned sequences/hours.
         group_columns = {row["name"] for row in conn.execute("PRAGMA table_info(groups)").fetchall()}
@@ -959,6 +963,7 @@ def _row_to_strip(row: sqlite3.Row, conn: sqlite3.Connection | None = None) -> d
         "is_active": bool(row["is_active"]),
         "hardware_enabled": bool(row["hardware_enabled"]),
         "hardware_backend": str(row["hardware_backend"] or "auto").lower(),
+        "max_brightness": float(row["max_brightness"]) if row["max_brightness"] is not None else 1.0,
         "group_id": group_id,
         "linked_strip_ids": linked_strip_ids,
         "created_at": row["created_at"],
@@ -1018,6 +1023,10 @@ def normalize_strip(data: dict, base: dict | None = None) -> dict:
     hardware_backend = str(src.get("hardware_backend") or STRIP_DEFAULTS["hardware_backend"]).lower()
     if hardware_backend not in VALID_HARDWARE_BACKENDS:
         hardware_backend = STRIP_DEFAULTS["hardware_backend"]
+    try:
+        max_brightness = max(0.0, min(1.0, float(src.get("max_brightness", STRIP_DEFAULTS["max_brightness"]))))
+    except (TypeError, ValueError):
+        max_brightness = STRIP_DEFAULTS["max_brightness"]
 
     return {
         "name": str(src.get("name") or STRIP_DEFAULTS["name"]).strip() or STRIP_DEFAULTS["name"],
@@ -1031,6 +1040,7 @@ def normalize_strip(data: dict, base: dict | None = None) -> dict:
         "is_active": bool(src.get("is_active")),
         "hardware_enabled": bool(src.get("hardware_enabled")),
         "hardware_backend": hardware_backend,
+        "max_brightness": max_brightness,
     }
 
 
@@ -1071,11 +1081,11 @@ def save_strip(data: dict, strip_id: int | None = None) -> dict:
                 conn.execute("UPDATE strips SET is_active = 0")
                 cfg["is_active"] = True
             cur = conn.execute(
-                "INSERT INTO strips (name, pin, num_pixels, pixel_order, chipset, frequency, dma, invert, is_active, hardware_enabled, hardware_backend, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO strips (name, pin, num_pixels, pixel_order, chipset, frequency, dma, invert, is_active, hardware_enabled, hardware_backend, max_brightness, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (cfg["name"], cfg["pin"], cfg["num_pixels"], cfg["pixel_order"], cfg["chipset"],
                  cfg["frequency"], cfg["dma"], int(cfg["invert"]), int(cfg["is_active"]),
-                 int(cfg["hardware_enabled"]), cfg["hardware_backend"], now, now),
+                 int(cfg["hardware_enabled"]), cfg["hardware_backend"], cfg["max_brightness"], now, now),
             )
             strip_id = int(cur.lastrowid)
         else:
@@ -1083,10 +1093,10 @@ def save_strip(data: dict, strip_id: int | None = None) -> dict:
                 conn.execute("UPDATE strips SET is_active = 0 WHERE id != ?", (strip_id,))
             conn.execute(
                 "UPDATE strips SET name = ?, pin = ?, num_pixels = ?, pixel_order = ?, chipset = ?, frequency = ?, dma = ?, "
-                "invert = ?, is_active = ?, hardware_enabled = ?, hardware_backend = ?, updated_at = ? WHERE id = ?",
+                "invert = ?, is_active = ?, hardware_enabled = ?, hardware_backend = ?, max_brightness = ?, updated_at = ? WHERE id = ?",
                 (cfg["name"], cfg["pin"], cfg["num_pixels"], cfg["pixel_order"], cfg["chipset"],
                  cfg["frequency"], cfg["dma"], int(cfg["invert"]), int(cfg["is_active"]),
-                 int(cfg["hardware_enabled"]), cfg["hardware_backend"], now, strip_id),
+                 int(cfg["hardware_enabled"]), cfg["hardware_backend"], cfg["max_brightness"], now, strip_id),
             )
         _sync_strip_links(conn, int(strip_id), linked_strip_ids)
         conn.commit()

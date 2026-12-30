@@ -157,6 +157,16 @@ class Simulator:
             t.join(timeout=2.0)
         self.broadcast_status(self.status)
 
+    def clear_display(self, n: int | None = None) -> None:
+        """Set the virtual strip frame to all black and broadcast it to clients."""
+        with self.lock:
+            count = n if (n is not None and n > 0) else (len(self.last_frame) if self.last_frame else 0)
+            if count <= 0:
+                return
+            frame = [(0, 0, 0)] * int(count)
+            self.last_frame = frame
+        self.broadcast({"type": "frame", "pixels": frame})
+
     def _make_strip(self, n: int, stop_event: threading.Event, cfg: dict | None = None, cfgs: list[dict] | None = None) -> strips.WebStrip:
         configs = [c for c in (cfgs or ([cfg] if cfg else [])) if c]
         hardwares: list[hardware.HardwareOutput] = []
@@ -483,6 +493,30 @@ class ScheduleManager:
                 SIM.broadcast_status(SIM.status)
             self.stop_event.wait(self.interval)
 
+    def _close_group(self, group: dict) -> None:
+        """Stop any active run touching this group and turn off virtual and physical pixels."""
+        strip_ids = {int(sid) for sid in group.get("strip_ids") or []}
+        with SIM.lock:
+            active_ids = set(SIM.run_strip_ids)
+            if SIM.run_strip_id is not None:
+                active_ids.add(int(SIM.run_strip_id))
+        touched_run = bool(strip_ids & active_ids)
+        if touched_run:
+            SIM.stop_current()
+        active_strip = db.get_active_strip()
+        touched_active = bool(active_strip and int(active_strip["id"]) in strip_ids)
+        cleared_n = int(active_strip["num_pixels"]) if (touched_active and active_strip.get("num_pixels")) else None
+        if touched_run or touched_active:
+            SIM.clear_display(cleared_n)
+        for strip_id in sorted(strip_ids):
+            strip = db.get_strip(strip_id)
+            if strip:
+                hardware.clear_hardware_output(strip)
+        SIM.broadcast_status(
+            f"Operating hours closed for group '{group['name']}' "
+            f"({group['hours_start']}-{group['hours_end']})"
+        )
+
     def tick(self) -> None:
         now = datetime.now()
         groups = [group for group in db.list_groups() if group.get("hours_enabled")]
@@ -500,6 +534,8 @@ class ScheduleManager:
                         f"Operating hours open for group '{group['name']}' "
                         f"({group['hours_start']}-{group['hours_end']})"
                     )
+                else:
+                    self._close_group(group)
             elif is_open != previous:
                 self.state[group_id] = is_open
                 if is_open:
@@ -508,21 +544,16 @@ class ScheduleManager:
                         f"({group['hours_start']}-{group['hours_end']})"
                     )
                 else:
-                    strip_ids = {int(sid) for sid in group.get("strip_ids") or []}
-                    with SIM.lock:
-                        active_ids = set(SIM.run_strip_ids)
-                        if SIM.run_strip_id is not None:
-                            active_ids.add(int(SIM.run_strip_id))
-                    if strip_ids & active_ids:
-                        SIM.stop_current()
-                    for strip_id in sorted(strip_ids):
-                        strip = db.get_strip(strip_id)
-                        if strip:
-                            hardware.clear_hardware_output(strip)
-                    SIM.broadcast_status(
-                        f"Operating hours closed for group '{group['name']}' "
-                        f"({group['hours_start']}-{group['hours_end']})"
-                    )
+                    self._close_group(group)
+            elif not is_open:
+                strip_ids = {int(sid) for sid in group.get("strip_ids") or []}
+                with SIM.lock:
+                    active_ids = set(SIM.run_strip_ids)
+                    if SIM.run_strip_id is not None:
+                        active_ids.add(int(SIM.run_strip_id))
+                    is_running = SIM.running
+                if is_running and (strip_ids & active_ids):
+                    self._close_group(group)
 
         for stale_id in set(self.state) - current_ids:
             self.state.pop(stale_id, None)

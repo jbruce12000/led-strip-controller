@@ -17,7 +17,6 @@
     let THEMES = [];
     let THEME_RECORDS = [];
     let EFFECTS = [];
-    let effectParamCache = {};
     let currentSequenceId = null;
     let sequenceItems = [];
     let sequenceHistory = [];

@@ -1,4 +1,6 @@
     function getStripPayload() {
+      const mbRaw = parseFloat(document.getElementById('cfgMaxBrightness').value);
+      const maxBrightness = Number.isFinite(mbRaw) ? Math.max(0, Math.min(1, mbRaw)) : 1.0;
       return {
         name: document.getElementById('cfgName').value || 'Untitled strip',
         pin: document.getElementById('cfgPin').value,
@@ -11,7 +13,47 @@
         is_active: document.getElementById('cfgActive').checked,
         hardware_enabled: document.getElementById('cfgHardwareEnabled').checked,
         hardware_backend: document.getElementById('cfgHardwareBackend').value,
+        max_brightness: maxBrightness,
       };
+    }
+
+    function updateHardwareBackendUI() {
+      const backendEl = document.getElementById('cfgHardwareBackend');
+      const pinEl = document.getElementById('cfgPin');
+      const orderEl = document.getElementById('cfgOrder');
+      const pixelsEl = document.getElementById('cfgPixels');
+      const freqEl = document.getElementById('cfgFrequency');
+      const dmaEl = document.getElementById('cfgDma');
+      const invertEl = document.getElementById('cfgInvert');
+      const noteEl = document.getElementById('cfgBackendNote');
+      if (!backendEl || !noteEl) return;
+
+      const backend = backendEl.value || 'auto';
+      const isNeoPixel = backend === 'neopixel';
+      if (freqEl) freqEl.disabled = isNeoPixel;
+      if (dmaEl) dmaEl.disabled = isNeoPixel;
+      if (invertEl) invertEl.disabled = isNeoPixel;
+
+      const notes = [];
+      const pin = pinEl ? pinEl.value : 'D18';
+      const channel = (pin === 'D13' || pin === 'D19') ? 1 : 0;
+      if (pin === 'D18' || pin === 'D12' || pin === 'D13' || pin === 'D19') {
+        notes.push(`PWM channel ${channel} auto-selected for ${pin}.`);
+      }
+      if (isNeoPixel) {
+        notes.push('Frequency, DMA, and Invert only apply to rpi_ws281x (Blinka hardcodes 800 kHz, DMA 10, non-inverted) and Blinka supports one strip per Pi.');
+      } else if (backend === 'auto') {
+        notes.push('Auto tries neopixel first, then falls back to rpi_ws281x.');
+      }
+      const order = orderEl ? orderEl.value : 'GRB';
+      const n = pixelsEl ? parseInt(pixelsEl.value || '0', 10) : 0;
+      if (order === 'BRG' && backend !== 'rpi_ws281x') {
+        notes.push('BRG is only supported by rpi_ws281x.');
+      }
+      if ((order === 'RGBW' || order === 'GRBW') && n > 0 && n % 3 === 0 && backend !== 'rpi_ws281x') {
+        notes.push(`${order} with ${n} pixels (multiple of 3) triggers a Blinka RGB/RGBW bug; use rpi_ws281x.`);
+      }
+      noteEl.textContent = notes.join(' ');
     }
 
     function loadStripIntoEditor(strip) {
@@ -27,7 +69,9 @@
       document.getElementById('cfgActive').checked = !!strip.is_active;
       document.getElementById('cfgHardwareEnabled').checked = !!strip.hardware_enabled;
       document.getElementById('cfgHardwareBackend').value = strip.hardware_backend || 'auto';
+      document.getElementById('cfgMaxBrightness').value = strip.max_brightness ?? 1.0;
       cfgMetaEl.textContent = `Editing saved strip #${strip.id}`;
+      updateHardwareBackendUI();
     }
 
     function newStrip() {
@@ -43,7 +87,9 @@
       document.getElementById('cfgActive').checked = false;
       document.getElementById('cfgHardwareEnabled').checked = false;
       document.getElementById('cfgHardwareBackend').value = 'auto';
+      document.getElementById('cfgMaxBrightness').value = '1';
       cfgMetaEl.textContent = 'Unsaved strip';
+      updateHardwareBackendUI();
     }
 
     function applyActiveStripToSimulator(strip) {
@@ -65,8 +111,10 @@
         statusEl.textContent = `Saved strip "${data.strip.name}"`;
         if (data.strip.is_active) applyActiveStripToSimulator(data.strip);
         await loadStrips();
+        return data.strip;
       } catch (err) {
         statusEl.textContent = 'Strip save error: ' + err.message;
+        return null;
       }
     }
 
@@ -84,7 +132,9 @@
     }
 
     async function testHardware() {
-      const payload = currentStripId ? { id: currentStripId } : {};
+      const saved = await saveStrip();
+      if (!saved) return;
+      const payload = { id: saved.id };
       statusEl.textContent = 'Testing physical output...';
       try {
         const res = await fetch('/hardware/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -134,7 +184,9 @@
           statusBadge.textContent = 'Idle';
           const meta = document.createElement('div');
           meta.className = 'saved-meta';
-          const hardware = strip.hardware_enabled ? ` • hardware on (${strip.hardware_backend})` : '';
+          const hardware = strip.hardware_enabled
+            ? ` • hardware on (${strip.hardware_backend}, max ${Math.round((strip.max_brightness ?? 1) * 100)}%)`
+            : '';
           meta.textContent = `${strip.pin} • ${strip.num_pixels} px • ${strip.pixel_order} • ${strip.chipset}${hardware}`;
           left.append(title, statusBadge, meta);
 
@@ -193,4 +245,5 @@
       await loadGroups();
       await loadSavedSequences();
       toggleGroupHoursInputs();
+      updateHardwareBackendUI();
     }

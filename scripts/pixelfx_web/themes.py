@@ -71,6 +71,10 @@ DEMO_OVERRIDES: dict[str, dict] = {
     "halves": {"kwargs": {"color_a": colors.RED, "color_b": colors.GREEN, "cycle_s": 30.0, "steps": 60}},
     "split_sweep": {"kwargs": {"parts": 4, "color": colors.TEAL, "direction": "right", "duration_ms": 1000}},
     "slinky": {"kwargs": {"coils": 9, "stretch": 0.6, "steps": 360, "wait": 0.03, "cycles": 3, "direction": "right"}},
+    "clear_random": {"kwargs": {"duration_ms": 5000}},
+    "clear_sweep": {"kwargs": {"duration_ms": 5000, "direction": "random"}},
+    "clear_accordian": {"kwargs": {"width": 19, "duration_ms": 2000}},
+    "clear_push": {"kwargs": {"duration_ms": 5000, "direction": "random"}},
 }
 
 # Extra demo variants (not 1:1 function names) can be added here if desired.

@@ -48,6 +48,121 @@ def clear(pixels) -> None:
     _show(pixels)
 
 
+def clear_random(pixels, duration_ms: int = 5000) -> None:
+    """Clear pixels to black one at a time in random order.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total time to clear all pixels (default 5s).
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    order = list(range(n))
+    random.shuffle(order)
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / max(1, n)
+    for idx in order:
+        pixels[idx] = BLACK
+        _show(pixels)
+        _sleep(step_delay)
+
+
+def clear_sweep(pixels, duration_ms: int = 5000, direction: str = "random") -> None:
+    """Clear pixels to black sweeping across from one side to the other.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total time to clear all pixels (default 5s).
+        direction: Sweep direction ("random", "right"/"ltr"/"out", or "left"/"rtl"/"in").
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    choice = str(direction if direction is not None else "random").lower().strip()
+    if choice in ("", "random"):
+        reverse = random.choice((False, True))
+    elif choice in ("right", "ltr", "out"):
+        reverse = False
+    elif choice in ("left", "rtl", "in"):
+        reverse = True
+    else:
+        raise ValueError("direction must be 'random', 'right'/'left', 'ltr'/'rtl', or 'out'/'in'")
+    indices = range(n - 1, -1, -1) if reverse else range(n)
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / max(1, n)
+    for idx in indices:
+        pixels[idx] = BLACK
+        _show(pixels)
+        _sleep(step_delay)
+
+
+def clear_accordian(pixels, width: int = 19, duration_ms: int = 2000) -> None:
+    """Clear pixels to black from both edges toward the center of each section.
+
+    Splits the strip into contiguous sections of `width` pixels and clears
+    every section symmetrically from its outside edges inward.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        width: Section width in pixels (default 19).
+        duration_ms: Total time to clear all pixels (default 2s).
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    section_width = max(1, int(width))
+    sections = [
+        (start, min(start + section_width, n) - 1)
+        for start in range(0, n, section_width)
+    ]
+    max_steps = max((end - start + 2) // 2 for start, end in sections)
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / max(1, max_steps)
+    for step in range(max_steps):
+        for start, end in sections:
+            left = start + step
+            right = end - step
+            if left <= right:
+                pixels[left] = BLACK
+                pixels[right] = BLACK
+        _show(pixels)
+        _sleep(step_delay)
+
+
+def clear_push(pixels, duration_ms: int = 5000, direction: str = "random") -> None:
+    """Push the currently displayed pixels off the strip to black.
+
+    Shifts all pixel colors one position per step toward one end of the strip,
+    filling the trailing edge with black until every pixel is off.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        duration_ms: Total time to push all pixels off (default 5s).
+        direction: Push direction ("random", "right"/"ltr"/"out", or "left"/"rtl"/"in").
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+    choice = str(direction if direction is not None else "random").lower().strip()
+    if choice in ("", "random"):
+        reverse = random.choice((False, True))
+    elif choice in ("right", "ltr", "out"):
+        reverse = False
+    elif choice in ("left", "rtl", "in"):
+        reverse = True
+    else:
+        raise ValueError("direction must be 'random', 'right'/'left', 'ltr'/'rtl', or 'out'/'in'")
+    state = [normalize_color(pixels[i]) for i in range(n)]
+    step_delay = max(0.0, float(duration_ms) / 1000.0) / max(1, n)
+    for _ in range(n):
+        if reverse:
+            state = state[1:] + [BLACK]
+        else:
+            state = [BLACK] + state[:-1]
+        for i, color in enumerate(state):
+            pixels[i] = color
+        _show(pixels)
+        _sleep(step_delay)
+
+
 def fill(pixels, color, show: bool = True) -> None:
     """Fill all pixels with a single color."""
     pixels.fill(normalize_color(color))
