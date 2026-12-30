@@ -135,6 +135,19 @@
       renderThemePreview();
     }
 
+    function deriveGradients(palette) {
+      const stops = (palette && palette.length ? palette : [[255, 255, 255]]).map(rgbHex);
+      const count = stops.length;
+      const at = i => stops[((i % count) + count) % count];
+      const gradients = [];
+      for (let i = 0; i < Math.max(2, count); i++) gradients.push([at(i), at(i + 1)]);
+      if (count >= 3) {
+        for (let i = 0; i < count; i++) gradients.push([at(i), at(i + 1), at(i + 2)]);
+      }
+      gradients.push(count > 1 ? stops.concat([stops[0]]) : [stops[0], stops[0]]);
+      return gradients;
+    }
+
     function renderThemePreview() {
       const el = document.getElementById('thPreview');
       if (!el) return;
@@ -145,12 +158,12 @@
         sw.style.background = rgbHex(rgb);
         el.appendChild(sw);
       });
-      const stops = swatches.map(rgb => rgbHex(rgb));
-      const bar = document.createElement('div');
-      bar.className = 'theme-gradient-bar';
-      bar.style.background = 'linear-gradient(90deg, ' + stops.join(', ') +
-        (stops.length === 1 ? ', ' + stops[0] : '') + ')';
-      el.appendChild(bar);
+      deriveGradients(swatches).forEach(gradient => {
+        const bar = document.createElement('div');
+        bar.className = 'theme-gradient-bar';
+        bar.style.background = 'linear-gradient(90deg, ' + gradient.join(', ') + ')';
+        el.appendChild(bar);
+      });
     }
 
     function collectThemePayload() {

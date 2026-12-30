@@ -80,7 +80,7 @@ def active_palette():
 
 def active_neutral():
     """Return the active theme's neutral (white-like) color, or WHITE."""
-    return getattr(_THEME_STATE, "neutral", WHITE)
+    return getattr(_THEME_STATE, "neutral", None) or WHITE
 
 
 def themed_palette(default):

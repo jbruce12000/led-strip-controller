@@ -68,9 +68,9 @@
     .palette-lock.locked { background: #3a522f; border-color: #6ca44b; color: #dff5cf; }
     .theme-swatches { display: flex; gap: 3px; margin: 4px 0; }
     .theme-swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #444; display: inline-block; }
-    .theme-preview { display: flex; flex-wrap: wrap; gap: 4px; width: 260px; }
+    .theme-preview { display: flex; flex-wrap: wrap; gap: 4px; width: 320px; }
     .theme-preview span { flex: 1 1 24px; height: 18px; border-radius: 4px; border: 1px solid #444; }
-    .theme-gradient-bar { flex: 1 0 100%; height: 12px; border-radius: 6px; border: 1px solid #444; }
+    .theme-gradient-bar { flex: 1 1 96px; height: 10px; border-radius: 5px; border: 1px solid #444; }
     .color-wheel-popup { position: fixed; z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 10px; background: #1c1c1c; border: 1px solid #555; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75); }
     .color-wheel-popup canvas { cursor: crosshair; touch-action: none; border-radius: 50%; }
     .cw-row { display: flex; gap: 8px; align-items: center; justify-content: center; }

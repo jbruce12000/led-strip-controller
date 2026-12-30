@@ -2164,3 +2164,91 @@ def split_sweep(pixels, parts: int = 2, color=None, direction: str = "right",
             pixels[idx] = chosen
         _show(pixels)
         _sleep(step_delay)
+
+
+def slinky(pixels, colors=None, coils: int = 9, stretch: float = 0.55,
+           steps: int = 360, wait: float = 0.03, cycles: int = 3,
+           direction: str = "right", bg: tuple = BLACK) -> None:
+    """A coiling Slinky spring that stretches, bunches, and walks back and forth.
+
+    The spring is drawn as bright metallic coil bands separated by dark gaps.
+    A compression wave runs along the coils so they alternately bunch up and
+    spread apart, while the whole spring inches toward one end of the strip and
+    then walks back, like the toy stepping down stairs. Coil colors cycle
+    through the active theme palette (or `colors` if supplied), with a neutral
+    specular highlight along each coil.
+
+    Args:
+        pixels: NeoPixel-compatible strip.
+        colors: Optional list of coil colors. Defaults to the active theme palette.
+        coils: Number of coils in the spring.
+        stretch: Amplitude of the compression/stretch wave (0.0 - 1.0).
+        steps: Number of animation frames.
+        wait: Delay between frames in seconds.
+        cycles: Number of full out-and-back compression cycles.
+        direction: Initial walking direction, "right" or "left".
+        bg: Background color.
+    """
+    n = _n(pixels)
+    if n <= 0:
+        return
+
+    if colors is None:
+        palette = themed_palette([
+            (255, 0, 0), (255, 165, 0), (255, 255, 0), (0, 255, 0),
+            (0, 255, 255), (0, 0, 255), (148, 0, 211),
+        ])
+    else:
+        palette = [normalize_color(c)[:3] for c in colors]
+    if not palette:
+        palette = [active_neutral()]
+
+    coil_count = max(2, min(int(coils), max(2, n // 2)))
+    stretch = max(0.0, min(1.0, float(stretch)))
+    steps = max(1, int(steps))
+    cycles = max(1, int(cycles))
+    bgc = normalize_color(bg)[:3]
+    neutral = active_neutral()
+    sign = -1.0 if str(direction).lower().strip().startswith("l") else 1.0
+
+    # Leave room at both ends for the spring to step without running off-strip.
+    span = (n - 1) * 0.62
+    start = ((n - 1) - span) / 2.0
+    spacing = span / (coil_count - 1)
+    wave = 2.0 * math.pi / max(3, coil_count)
+    # Bound the wave so neighboring coils never cross even on short strips.
+    amp = min(spacing * stretch, spacing * 0.7 / wave)
+    travel = max(0.0, start - amp)
+
+    for s in range(steps):
+        phase = sign * (4.0 * math.pi * cycles * s / float(steps))  # out-and-back cycles
+        # The whole spring walks right then left; the traveling compression
+        # wave makes the leading end reach out while the tail catches up.
+        center_shift = travel * math.sin(phase / 2.0)
+        pulse = 0.8 + 0.2 * math.cos(phase)
+
+        frame = [list(bgc) for _ in range(n)]
+        for k in range(coil_count):
+            local = phase - sign * k * wave
+            x = start + center_shift + k * spacing + amp * pulse * math.sin(local)
+            ds = spacing - amp * pulse * wave * math.cos(local)
+            half = max(0.45, ds * 0.28)
+            c = palette[k % len(palette)]
+            compression = min(1.4, max(0.6, spacing / max(0.001, ds)))
+            lo = max(0, int(math.floor(x - half)))
+            hi = min(n - 1, int(math.ceil(x + half)))
+            for i in range(lo, hi + 1):
+                u = (i - x) / half
+                if abs(u) > 1.0:
+                    continue
+                body = (0.45 + 0.55 * math.cos(u * math.pi / 2.0) ** 2) * compression
+                sheen = max(0.0, 1.0 - abs(u + 0.35) * 3.0)
+                pix = scale_color(c, min(1.0, body))
+                if sheen > 0:
+                    pix = blend(pix, neutral, 0.45 * sheen)
+                frame[i] = [max(a, b) for a, b in zip(frame[i], pix)]
+
+        for i in range(n):
+            pixels[i] = tuple(frame[i])
+        _show(pixels)
+        _sleep(wait)

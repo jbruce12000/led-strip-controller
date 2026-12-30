@@ -70,6 +70,7 @@ DEMO_OVERRIDES: dict[str, dict] = {
     "slow_color_change": {"kwargs": {"start_color": colors.RED, "end_color": colors.GREEN, "brightness": 1.0, "duration_s": 60.0, "steps": 240, "cycles": 1}},
     "halves": {"kwargs": {"color_a": colors.RED, "color_b": colors.GREEN, "cycle_s": 30.0, "steps": 60}},
     "split_sweep": {"kwargs": {"parts": 4, "color": colors.TEAL, "direction": "right", "duration_ms": 1000}},
+    "slinky": {"kwargs": {"coils": 9, "stretch": 0.6, "steps": 360, "wait": 0.03, "cycles": 3, "direction": "right"}},
 }
 
 # Extra demo variants (not 1:1 function names) can be added here if desired.
@@ -172,17 +173,25 @@ BUILTIN_THEMES: dict[str, dict] = {
 DEFAULT_THEME = "classic"
 
 
-def derive_gradients(palette) -> list[tuple[tuple, tuple]]:
-    """Derive one adjacent color-pair gradient per palette color (at least two).
+def derive_gradients(palette) -> list[tuple[tuple, ...]]:
+    """Derive multiple gradients from a palette (2-color, 3-color, and all colors).
 
-    Gradients are not authored separately: they wrap around the palette so any
-    number of palette colors yields that many usable start/end pairs.
+    Gradients are not authored separately: stops are taken from the palette in
+    order and wrap around. The result starts with adjacent 2-color pairs (at
+    least two, for two-stop effect arguments), followed by consecutive 3-color
+    triples when the palette has three or more colors, and finishes with one
+    full-palette gradient that loops back to the first color.
     """
     stops = [tuple(c[:3]) for c in (palette or [])]
     if not stops:
         stops = [colors.WHITE]
-    count = max(2, len(stops))
-    return [(stops[i % len(stops)], stops[(i + 1) % len(stops)]) for i in range(count)]
+    count = len(stops)
+    at = lambda i: stops[i % count]
+    gradients = [(at(i), at(i + 1)) for i in range(max(2, count))]
+    if count >= 3:
+        gradients.extend((at(i), at(i + 1), at(i + 2)) for i in range(count))
+    gradients.append(tuple(stops + [stops[0]]))
+    return gradients
 
 
 # Gradients are always derived from each theme's palette, not hand-authored.

@@ -110,6 +110,10 @@ function El(id) {
     if (sel[0] === '.') return this.children.find(c => c.className === sel.slice(1)) || null;
     return this._byId[sel.replace('#', '')] || null;
   };
+  this.querySelectorAll = function(sel) {
+    if (sel[0] === '.') return this.children.filter(c => c.className === sel.slice(1));
+    return [];
+  };
   this.contains = function(node) {
     if (node === this) return true;
     return this.children.some(c => c.contains && c.contains(node));

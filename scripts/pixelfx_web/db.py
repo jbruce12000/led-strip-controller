@@ -274,7 +274,7 @@ def _row_to_theme(row: sqlite3.Row) -> dict:
     for key in themes.THEME_GRADIENT_KEYS:
         theme[key] = (tuple(theme[key][0]), tuple(theme[key][1]))
     theme[themes.THEME_GRADIENTS_KEY] = [
-        (tuple(pair[0]), tuple(pair[1])) for pair in (theme[themes.THEME_GRADIENTS_KEY] or [])
+        tuple(tuple(stop) for stop in grad) for grad in (theme[themes.THEME_GRADIENTS_KEY] or [])
     ]
     theme["id"] = row["id"]
     theme["label"] = row["label"] or theme["label"]
