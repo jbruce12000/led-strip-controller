@@ -47,7 +47,7 @@ def test_facade_reexports_and_monkeypatch_forwarding(ws):
     template = (ui_dir / "template.html").read_text(encoding="utf-8")
     css = (ui_dir / "style.css").read_text(encoding="utf-8")
     js = "\n".join((ui_dir / name).read_text(encoding="utf-8")
-                   for name in ("core.js", "effects.js", "sequences.js", "groups.js", "strips.js"))
+                   for name in ("core.js", "effects.js", "sequences.js", "groups.js", "strips.js", "color_picker.js", "themes.js"))
     expected = template.replace("__CSS__", css).replace("__JS__", js)
     assert reloaded.HTML == expected
     assert "<!doctype html>" in reloaded.HTML

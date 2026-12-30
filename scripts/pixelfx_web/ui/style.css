@@ -55,3 +55,25 @@
     .link-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; background: #141414; border: 1px solid #3a3a3a; border-radius: 14px; font-size: 13px; }
     .linked-sequences { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .spacer { flex: 1; }
+    .theme-color-grid { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
+    .theme-color-field { display: inline-flex; gap: 6px; align-items: center; }
+    .color-circle { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #777; padding: 0; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 1px 4px rgba(0, 0, 0, 0.5); cursor: pointer; }
+    .color-circle:hover { border-color: #ddd; transform: scale(1.06); }
+    .theme-hex { width: 90px !important; font-family: monospace; }
+    .cw-readout { font-family: monospace; font-size: 12px; color: #aaa; }
+    .theme-palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .theme-palette-item { display: inline-flex; gap: 3px; align-items: center; }
+    .palette-circle { width: 30px; height: 30px; }
+    .palette-lock { padding: 3px 6px !important; font-size: 11px !important; min-width: 40px; color: #aaa; }
+    .palette-lock.locked { background: #3a522f; border-color: #6ca44b; color: #dff5cf; }
+    .theme-swatches { display: flex; gap: 3px; margin: 4px 0; }
+    .theme-swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #444; display: inline-block; }
+    .theme-preview { display: flex; flex-wrap: wrap; gap: 4px; width: 260px; }
+    .theme-preview span { flex: 1 1 24px; height: 18px; border-radius: 4px; border: 1px solid #444; }
+    .theme-gradient-bar { flex: 1 0 100%; height: 12px; border-radius: 6px; border: 1px solid #444; }
+    .color-wheel-popup { position: fixed; z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 10px; background: #1c1c1c; border: 1px solid #555; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75); }
+    .color-wheel-popup canvas { cursor: crosshair; touch-action: none; border-radius: 50%; }
+    .cw-row { display: flex; gap: 8px; align-items: center; justify-content: center; }
+    .cw-value { width: 140px; padding: 2px; height: 10px; border-radius: 6px; }
+    .cw-hex { width: 92px !important; font-family: monospace; }
+    .cw-rgb { font-family: monospace; font-size: 12px; min-width: 120px; }

@@ -7,6 +7,15 @@ import re
 
 from pixelfx import colors, effects
 
+from .random_palette import (
+    HARMONY_HUE_OFFSETS,
+    RANDOM_HARMONIES,
+    color_distance,
+    normalize_harmony,
+    random_palette,
+    random_theme_config,
+)
+
 # Functions to hide from the auto-discovered demo list
 _HIDDEN_EFFECTS = {
     "set_pixel", "set_range", "set_all", "fill", "clear", "show",
@@ -67,7 +76,7 @@ DEMO_OVERRIDES: dict[str, dict] = {
 EXTRA_DEMOS: dict[str, dict] = {}
 
 
-THEMES: dict[str, dict] = {
+BUILTIN_THEMES: dict[str, dict] = {
     "classic": {
         "label": "Classic",
         "primary": colors.CYAN,
@@ -77,8 +86,6 @@ THEMES: dict[str, dict] = {
         "neutral": colors.WHITE,
         "palette": [colors.RED, colors.GREEN, colors.BLUE],
         "palette_alt": [colors.RED, colors.ORANGE, colors.YELLOW, colors.GREEN, colors.BLUE, colors.PURPLE],
-        "gradient": (colors.RED, colors.BLUE),
-        "gradient2": (colors.RED, colors.GREEN),
     },
     "christmas": {
         "label": "Christmas",
@@ -89,8 +96,6 @@ THEMES: dict[str, dict] = {
         "neutral": colors.WHITE,
         "palette": [colors.RED, colors.GREEN, colors.WHITE, colors.GOLD],
         "palette_alt": [colors.RED, colors.GREEN, colors.GOLD, colors.WHITE, colors.RED, colors.GREEN],
-        "gradient": (colors.RED, colors.GREEN),
-        "gradient2": (colors.GREEN, colors.RED),
     },
     "halloween": {
         "label": "Halloween",
@@ -101,8 +106,6 @@ THEMES: dict[str, dict] = {
         "neutral": colors.WHITE,
         "palette": [colors.ORANGE, colors.PURPLE, (50, 255, 50), colors.AMBER],
         "palette_alt": [colors.ORANGE, colors.PURPLE, (50, 255, 50), colors.ORANGE, colors.PURPLE, colors.AMBER],
-        "gradient": (colors.ORANGE, colors.PURPLE),
-        "gradient2": (colors.PURPLE, (50, 255, 50)),
     },
     "ocean": {
         "label": "Ocean",
@@ -113,8 +116,6 @@ THEMES: dict[str, dict] = {
         "neutral": colors.WHITE,
         "palette": [colors.BLUE, colors.CYAN, colors.TURQUOISE, colors.WHITE],
         "palette_alt": [colors.BLUE, colors.TEAL, colors.CYAN, colors.TURQUOISE, (0, 80, 255), colors.WHITE],
-        "gradient": (colors.BLUE, colors.CYAN),
-        "gradient2": (colors.TEAL, colors.TURQUOISE),
     },
     "fire": {
         "label": "Fire",
@@ -125,8 +126,6 @@ THEMES: dict[str, dict] = {
         "neutral": colors.WARM_WHITE,
         "palette": [colors.RED, colors.ORANGE, colors.YELLOW, colors.WARM_WHITE],
         "palette_alt": [colors.RED, colors.ORANGE, colors.AMBER, colors.YELLOW, colors.RED, colors.WARM_WHITE],
-        "gradient": (colors.RED, colors.YELLOW),
-        "gradient2": (colors.ORANGE, colors.RED),
     },
     "pastel": {
         "label": "Pastel",
@@ -137,8 +136,6 @@ THEMES: dict[str, dict] = {
         "neutral": (255, 255, 240),
         "palette": [(255, 179, 186), (186, 225, 255), (186, 255, 201), (255, 223, 186)],
         "palette_alt": [(255, 179, 186), (255, 223, 186), (255, 255, 186), (186, 255, 201), (186, 225, 255), (219, 186, 255)],
-        "gradient": ((255, 179, 186), (186, 225, 255)),
-        "gradient2": ((186, 255, 201), (219, 186, 255)),
     },
     "patriotic": {
         "label": "Patriotic",
@@ -149,8 +146,6 @@ THEMES: dict[str, dict] = {
         "neutral": colors.WHITE,
         "palette": [colors.RED, colors.WHITE, colors.BLUE],
         "palette_alt": [colors.RED, colors.WHITE, colors.BLUE, colors.RED, colors.WHITE, colors.BLUE],
-        "gradient": (colors.RED, colors.BLUE),
-        "gradient2": (colors.BLUE, colors.RED),
     },
     "the_blues": {
         "label": "The Blues",
@@ -161,11 +156,124 @@ THEMES: dict[str, dict] = {
         "neutral": colors.COOL_WHITE,
         "palette": [colors.BLUE, colors.CYAN, colors.TURQUOISE, colors.INDIGO],
         "palette_alt": [colors.BLUE, (0, 80, 200), colors.CYAN, colors.TURQUOISE, colors.INDIGO, colors.COOL_WHITE],
-        "gradient": (colors.INDIGO, colors.CYAN),
-        "gradient2": (colors.BLUE, colors.TURQUOISE),
+    },
+    "mardi_gras": {
+        "label": "Mardi Gras",
+        "primary": (140, 30, 210),       # purple
+        "secondary": colors.GOLD,        # gold
+        "tertiary": (0, 210, 90),        # green
+        "accent": (255, 240, 160),       # pale gold
+        "neutral": colors.WHITE,
+        "palette": [(140, 30, 210), colors.GOLD, (0, 210, 90)],
+        "palette_alt": [(140, 30, 210), colors.GOLD, (0, 210, 90),
+                        (140, 30, 210), colors.GOLD, (0, 210, 90)],
     },
 }
 DEFAULT_THEME = "classic"
+
+
+def derive_gradients(palette) -> list[tuple[tuple, tuple]]:
+    """Derive one adjacent color-pair gradient per palette color (at least two).
+
+    Gradients are not authored separately: they wrap around the palette so any
+    number of palette colors yields that many usable start/end pairs.
+    """
+    stops = [tuple(c[:3]) for c in (palette or [])]
+    if not stops:
+        stops = [colors.WHITE]
+    count = max(2, len(stops))
+    return [(stops[i % len(stops)], stops[(i + 1) % len(stops)]) for i in range(count)]
+
+
+# Gradients are always derived from each theme's palette, not hand-authored.
+for _cfg in BUILTIN_THEMES.values():
+    _gradients = derive_gradients(_cfg["palette"])
+    _cfg["gradients"] = _gradients
+    _cfg["gradient"], _cfg["gradient2"] = _gradients[0], _gradients[1]
+
+# Active theme catalog. Seeded from BUILTIN_THEMES and synchronized with the
+# `themes` table whenever the DB is initialized or a theme is edited/created.
+THEMES: dict[str, dict] = {key: dict(val) for key, val in BUILTIN_THEMES.items()}
+
+THEME_COLOR_KEYS = ("primary", "secondary", "tertiary", "accent", "neutral")
+THEME_LIST_KEYS = ("palette", "palette_alt")
+THEME_GRADIENT_KEYS = ("gradient", "gradient2")
+THEME_GRADIENTS_KEY = "gradients"
+THEME_CONFIG_KEYS = ("label",) + THEME_COLOR_KEYS + THEME_LIST_KEYS + THEME_GRADIENT_KEYS + (THEME_GRADIENTS_KEY,)
+
+
+def _parse_color(value):
+    """Parse '#rrggbb', 'r,g,b', or a 3/4-item sequence into an (R,G,B) tuple."""
+    if isinstance(value, str):
+        raw = value.strip().lstrip("#")
+        if re.fullmatch(r"[0-9a-fA-F]{6}", raw):
+            return tuple(int(raw[i:i + 2], 16) for i in (0, 2, 4))
+        if re.fullmatch(r"\d{1,3}(,\s*\d{1,3}){2}", raw):
+            return tuple(max(0, min(255, int(part))) for part in raw.split(","))
+        return None
+    if isinstance(value, (list, tuple)) and len(value) >= 3:
+        try:
+            return colors.normalize_color(value[:3])[:3]
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def theme_slug(label: str) -> str:
+    """Turn a theme label into a safe ID."""
+    slug = re.sub(r"[^a-z0-9]+", "_", str(label or "").lower()).strip("_")
+    return slug or "custom_theme"
+
+
+def normalize_theme(data: dict, base: dict | None = None) -> dict:
+    """Validate and complete a theme's color configuration."""
+    data = data or {}
+    src = dict(base or {})
+    label = str(data.get("label") or src.get("label") or "Custom theme").strip() or "Custom theme"
+    out = {"label": label}
+    defaults = BUILTIN_THEMES[DEFAULT_THEME]
+
+    for key in THEME_COLOR_KEYS:
+        parsed = _parse_color(data.get(key)) if data.get(key) is not None else None
+        out[key] = parsed or src.get(key) or defaults[key]
+
+    default_palette = [out[k] for k in ("primary", "secondary", "tertiary", "accent")]
+    raw = data.get("palette")
+    parsed = [_parse_color(x) for x in raw] if isinstance(raw, (list, tuple)) else None
+    if parsed and all(parsed):
+        out["palette"] = parsed
+    elif raw is None and src.get("palette"):
+        out["palette"] = [tuple(c) for c in src["palette"]]
+    else:
+        out["palette"] = list(default_palette)
+
+    raw = data.get("palette_alt")
+    parsed = [_parse_color(x) for x in raw] if isinstance(raw, (list, tuple)) else None
+    if parsed and all(parsed):
+        out["palette_alt"] = parsed
+    elif raw is None and src.get("palette_alt"):
+        out["palette_alt"] = [tuple(c) for c in src["palette_alt"]]
+    else:
+        base_pal = out["palette"]
+        out["palette_alt"] = list((base_pal * 2)[:max(6, len(base_pal))])
+
+    gradients = derive_gradients(out["palette"])
+    out[THEME_GRADIENTS_KEY] = gradients
+    out["gradient"], out["gradient2"] = gradients[0], gradients[1]
+    return out
+
+
+def sync_from_records(records) -> None:
+    """Replace THEMES in place from DB theme records, keeping built-in order first."""
+    by_id = {str(rec["id"]): rec for rec in records}
+    ordered = {}
+    for key, builtin in BUILTIN_THEMES.items():
+        rec = by_id.pop(key, None)
+        ordered[key] = ({k: rec[k] for k in THEME_CONFIG_KEYS} if rec else dict(builtin))
+    for key, rec in sorted(by_id.items(), key=lambda kv: (str(kv[1].get("label") or kv[0]).lower(), kv[0])):
+        ordered[key] = {k: rec[k] for k in THEME_CONFIG_KEYS if k in rec}
+    THEMES.clear()
+    THEMES.update(ordered)
 
 
 def _is_white_like(value) -> bool:
@@ -225,11 +333,16 @@ def _themed_colors_list(name: str, value, theme: dict):
     return [source[i % len(source)] for i in range(len(original))]
 
 
-def apply_theme_to_spec(spec: dict, theme_name: str, fn=None) -> dict:
-    """Return a copy of a demo spec with colors remapped for the theme."""
-    theme = THEMES.get(theme_name, THEMES[DEFAULT_THEME])
-    if theme_name == DEFAULT_THEME:
-        return {"args": list(spec.get("args", [])), "kwargs": dict(spec.get("kwargs", {}))}
+def apply_theme_to_spec(spec: dict, theme_name: str, fn=None, *, theme: dict | None = None) -> dict:
+    """Return a copy of a demo spec with colors remapped for the theme.
+
+    Callers may pass an explicit ``theme`` (such as a rotated view of the
+    active palette) to override the catalog lookup for this run.
+    """
+    if theme is None:
+        theme = THEMES.get(theme_name, THEMES[DEFAULT_THEME])
+        if theme_name == DEFAULT_THEME:
+            return {"args": list(spec.get("args", [])), "kwargs": dict(spec.get("kwargs", {}))}
 
     args = list(spec.get("args", []))
     kwargs = dict(spec.get("kwargs", {}))
@@ -352,18 +465,8 @@ def coerce_effect_params(name: str, params, theme_name: str = DEFAULT_THEME) -> 
     allowed = {p.name: p for p in list(sig.parameters.values())[1:]}
 
     def coerce_color(value):
-        if isinstance(value, str):
-            raw = value.strip().lstrip("#")
-            if re.fullmatch(r"[0-9a-fA-F]{6}", raw):
-                return tuple(int(raw[i:i + 2], 16) for i in (0, 2, 4))
-            if re.fullmatch(r"\d{1,3}(,\s*\d{1,3}){2}", raw):
-                return tuple(max(0, min(255, int(part))) for part in raw.split(","))
-        if isinstance(value, (list, tuple)) and len(value) >= 3:
-            try:
-                return tuple(max(0, min(255, int(v))) for v in value[:3])
-            except (TypeError, ValueError):
-                return value
-        return value
+        parsed = _parse_color(value)
+        return value if parsed is None else parsed
 
     out = {}
     for key, value in params.items():

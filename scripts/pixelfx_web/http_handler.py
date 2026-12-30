@@ -203,6 +203,44 @@ class Handler(BaseHTTPRequestHandler):
 
         return False
 
+    def _handle_themes(self, method: str, parsed):
+        params = parse_qs(parsed.query)
+        id_raw = (params.get("id") or [None])[0]
+
+        if method == "GET" and id_raw is None:
+            self._send_json(200, {"themes": db.list_themes(), "default": themes.DEFAULT_THEME})
+            return True
+        if method == "GET" and id_raw is not None:
+            theme = db.get_theme(id_raw)
+            if not theme:
+                self._send_json(404, {"error": "Theme not found"})
+                return True
+            self._send_json(200, {"theme": theme})
+            return True
+        if method == "POST" and id_raw is None:
+            theme = db.save_theme(self._read_json_body(), theme_id=None)
+            self._send_json(200, {"theme": theme})
+            return True
+        if method in ("PUT", "POST") and id_raw is not None:
+            if not db.get_theme(id_raw):
+                self._send_json(404, {"error": "Theme not found"})
+                return True
+            theme = db.save_theme(self._read_json_body(), theme_id=id_raw)
+            self._send_json(200, {"theme": theme})
+            return True
+        if method == "DELETE" and id_raw is not None:
+            try:
+                deleted = db.delete_theme(id_raw)
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+                return True
+            if not deleted:
+                self._send_json(404, {"error": "Theme not found"})
+                return True
+            self._send_json(200, {"deleted": True, "id": id_raw})
+            return True
+        return False
+
     def _route(self, method: str):
         parsed = urlparse(self.path)
         if method == "GET" and parsed.path == "/":
@@ -219,10 +257,32 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"effect": name, "params": themes.effect_param_schema(name)})
             return
 
-        if method == "GET" and parsed.path == "/themes":
-            theme_list = [{"id": key, "label": val["label"]} for key, val in themes.THEMES.items()]
-            self._send_json(200, {"themes": theme_list, "default": themes.DEFAULT_THEME})
+        if method == "POST" and parsed.path == "/themes/random":
+            body = self._read_json_body()
+            try:
+                if body.get("save", True):
+                    theme = db.create_random_theme(body)
+                else:
+                    theme = db.generate_random_theme(body)
+            except (TypeError, ValueError) as e:
+                self._send_json(400, {"error": str(e)})
+                return
+            self._send_json(200, {"theme": theme})
             return
+
+        if method == "POST" and parsed.path == "/themes/reset":
+            body = self._read_json_body()
+            theme_id = str(body.get("id") or (parse_qs(parsed.query).get("id") or [""])[0])
+            theme = db.reset_theme(theme_id)
+            if not theme:
+                self._send_json(404, {"error": "Built-in theme not found"})
+                return
+            self._send_json(200, {"theme": theme})
+            return
+
+        if parsed.path in ("/themes", "/theme"):
+            if self._handle_themes(method, parsed):
+                return
 
         if method == "GET" and parsed.path in ("/health", "/healthz", "/api/health"):
             self._send_json(200, {"status": "ok"})

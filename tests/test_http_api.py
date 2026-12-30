@@ -240,3 +240,91 @@ def test_hardware_test_route(server):
 
     ws.hardware.test_hardware = fail
     assert request(base, "POST", "/hardware/test", {}) == (400, {"error": "no device"})
+
+
+def test_theme_editor_routes(server):
+    ws, base = server
+
+    status, data = request(base, "GET", "/themes")
+    assert status == 200
+    assert data["default"] == "classic"
+    assert set(ws.BUILTIN_THEMES) <= {t["id"] for t in data["themes"]}
+    assert all(t["is_builtin"] for t in data["themes"])
+
+    status, data = request(base, "POST", "/themes", {
+        "label": "Sunset Glow", "primary": "#ff5500", "secondary": [255, 200, 0],
+        "palette": ["#ff5500", "#ffc800", "#c400ff"],
+    })
+    assert status == 200
+    theme = data["theme"]
+    assert theme["id"] == "sunset_glow" and theme["is_builtin"] is False
+    assert theme["primary"] == [255, 85, 0]
+    assert "sunset_glow" in ws.THEMES
+
+    assert request(base, "GET", "/themes?id=sunset_glow")[1]["theme"] == theme
+    assert request(base, "GET", "/themes?id=missing")[0] == 404
+
+    status, data = request(base, "PUT", "/themes?id=sunset_glow", {"label": "Sunset Glow 2", "primary": "#001122"})
+    assert status == 200 and data["theme"]["label"] == "Sunset Glow 2"
+    assert data["theme"]["primary"] == [0, 17, 34]
+    assert request(base, "PUT", "/themes?id=missing", {})[0] == 404
+
+    # Custom themes are usable immediately via /run and sequence items.
+    status, data = request(base, "POST", "/run", {"effect": "clear", "n": 4, "theme": "sunset_glow"})
+    assert status == 200 and data["started"] is True and data["theme"] == "sunset_glow"
+    assert request(base, "POST", "/stop") == (200, {"stopped": True})
+
+    assert request(base, "DELETE", "/themes?id=classic")[0] == 400
+    assert request(base, "DELETE", "/themes?id=missing")[0] == 404
+    assert request(base, "DELETE", "/themes?id=sunset_glow") == (200, {"deleted": True, "id": "sunset_glow"})
+    assert "sunset_glow" not in ws.THEMES
+
+    status, data = request(base, "PUT", "/themes?id=ocean", {"label": "Changed Ocean"})
+    assert status == 200 and data["theme"]["label"] == "Changed Ocean"
+    status, data = request(base, "POST", "/themes/reset", {"id": "ocean"})
+    assert status == 200 and data["theme"]["label"] == ws.BUILTIN_THEMES["ocean"]["label"]
+    assert request(base, "POST", "/themes/reset", {"id": "missing"})[0] == 404
+
+
+def test_random_theme_routes(server):
+    ws, base = server
+    before = len(ws.list_themes())
+
+    # Preview-only shuffle: no DB row created, locked colors preserved.
+    status, data = request(base, "POST", "/themes/random", {
+        "method": "split-complementary",
+        "locked": ["#ff0000", None, None, None, None],
+        "save": False,
+    })
+    assert status == 200
+    preview = data["theme"]
+    assert "id" not in preview
+    assert preview["palette"][0] == [255, 0, 0]
+    assert len(preview["palette"]) == 5
+    assert len(preview["palette_alt"]) >= 6
+    assert len(ws.list_themes()) == before
+
+    # Persisted random theme is immediately usable.
+    status, data = request(base, "POST", "/themes/random", {
+        "method": "triadic",
+        "locked": [None, "#00ff00", None, None, None],
+        "label": "Lucky Triad",
+    })
+    assert status == 200
+    theme = data["theme"]
+    assert theme["label"] == "Lucky Triad"
+    assert theme["is_builtin"] is False
+    assert theme["palette"][1] == [0, 255, 0]
+    assert theme["id"] in ws.THEMES
+    assert len(ws.list_themes()) == before + 1
+    assert request(base, "GET", f"/themes?id={theme['id']}")[1]["theme"] == theme
+    assert request(base, "POST", "/run", {
+        "effect": "clear", "n": 4, "theme": theme["id"],
+    })[1]["theme"] == theme["id"]
+    assert request(base, "POST", "/stop") == (200, {"stopped": True})
+
+    # Unknown harmonies fall back to AUTO; invalid counts are clamped.
+    status, data = request(base, "POST", "/themes/random", {
+        "method": "unknown", "count": 3, "save": False,
+    })
+    assert status == 200 and len(data["theme"]["palette"]) == 3

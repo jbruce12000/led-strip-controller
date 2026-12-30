@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import random
+import threading
+from contextlib import contextmanager
 
 
 # Common named colors (R, G, B)
@@ -46,6 +48,45 @@ def normalize_color(color) -> tuple:
     if isinstance(color, (tuple, list)):
         return tuple(clamp(c) for c in color)
     raise TypeError(f"Unsupported color type: {type(color)!r}")
+
+
+_THEME_STATE = threading.local()
+
+
+@contextmanager
+def use_theme(palette, neutral=WHITE):
+    """Scope a theme's color palette to the current thread.
+
+    Effects consult the active palette for colors they generate themselves
+    (rainbow wheel positions, random colors, and default palettes), while
+    explicit color arguments passed to an effect remain untouched.
+    """
+    colors = [normalize_color(c)[:3] for c in palette]
+    if not colors:
+        colors = [WHITE]
+    previous = getattr(_THEME_STATE, "palette", None), getattr(_THEME_STATE, "neutral", None)
+    _THEME_STATE.palette = colors
+    _THEME_STATE.neutral = normalize_color(neutral)[:3]
+    try:
+        yield
+    finally:
+        _THEME_STATE.palette, _THEME_STATE.neutral = previous
+
+
+def active_palette():
+    """Return the active thread-local theme palette, or None if no theme is set."""
+    return getattr(_THEME_STATE, "palette", None)
+
+
+def active_neutral():
+    """Return the active theme's neutral (white-like) color, or WHITE."""
+    return getattr(_THEME_STATE, "neutral", WHITE)
+
+
+def themed_palette(default):
+    """Return the active theme palette, or `default` when no theme is active."""
+    palette = active_palette()
+    return list(palette) if palette else list(default)
 
 
 def rgb_to_hex(color) -> int:
@@ -97,8 +138,19 @@ def wheel(pos: int) -> tuple:
       0-84   : red -> green
       85-169 : green -> blue
       170-255: blue -> red
+
+    When a theme is active, positions instead cycle smoothly through the
+    theme's palette (looping back to the first color at 255).
     """
     pos = int(pos) % 256
+    palette = active_palette()
+    if palette:
+        stops = palette + [palette[0]]
+        t = (pos / 255.0) * (len(stops) - 1)
+        idx = min(int(t), len(stops) - 2)
+        a, b = stops[idx], stops[min(idx + 1, len(stops) - 1)]
+        local = t - idx
+        return tuple(clamp(x + (y - x) * local) for x, y in zip(a, b))
     if pos < 85:
         return (255 - pos * 3, pos * 3, 0)
     if pos < 170:
@@ -109,8 +161,14 @@ def wheel(pos: int) -> tuple:
 
 
 def random_color(brightness: float = 1.0) -> tuple:
-    """Return a random RGB color, optionally scaled by brightness."""
-    color = (random.randint(0, 255), random.randint(0, 255), random.randint(0, 255))
+    """Return a random RGB color, optionally scaled by brightness.
+
+    When a theme is active, picks from the theme's palette.
+    """
+    palette = active_palette()
+    color = random.choice(palette) if palette else (
+        random.randint(0, 255), random.randint(0, 255), random.randint(0, 255)
+    )
     if brightness >= 1.0:
         return color
     return scale_color(color, brightness)

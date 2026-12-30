@@ -16,7 +16,10 @@ import math
 import random
 import time
 
-from .colors import BLACK, blend, normalize_color, random_color, scale_color, wheel
+from .colors import (
+    BLACK, active_neutral, active_palette, blend, normalize_color,
+    random_color, scale_color, themed_palette, wheel,
+)
 
 
 def _show(pixels) -> None:
@@ -374,9 +377,9 @@ def splat(pixels, width: int = 20, colors=None, duration_ms: int = 50,
     Random splats of color that splash outward from their centers.
 
     Each splat is `width` pixels wide, starts at the center, and expands to the
-    edges over `duration_ms`. The center of the splat is darker, with a gradient
-    toward the outside. Colors are chosen randomly from the palette (default
-    red, green, gold, blue), and each splat's location is random.
+    edges over `duration_ms`. The center is bright, with a steep falloff to much
+    darker edges. Colors are chosen randomly from the palette (default red,
+    green, gold, blue), and each splat's location is random.
 
     Splats are not cleared between runs; they remain until a later splat
     overwrites those pixels.
@@ -394,12 +397,13 @@ def splat(pixels, width: int = 20, colors=None, duration_ms: int = 50,
     if n <= 0:
         return
 
+    default_palette = [(255, 0, 0), (0, 255, 0), (255, 215, 0), (0, 0, 255)]
     if colors is None:
-        palette = [(255, 0, 0), (0, 255, 0), (255, 215, 0), (0, 0, 255)]
+        palette = themed_palette(default_palette)
     else:
         palette = [normalize_color(c) for c in colors]
     if not palette:
-        palette = [(255, 0, 0), (0, 255, 0), (255, 215, 0), (0, 0, 255)]
+        palette = themed_palette(default_palette)
 
     width = max(1, int(width))
     steps = max(1, int(steps))
@@ -420,10 +424,9 @@ def splat(pixels, width: int = 20, colors=None, duration_ms: int = 50,
             for i in range(n):
                 dist = abs(i - center)
                 if dist <= radius:
-                    # darker center, brighter toward the outside, with soft edge
+                    # bright center with a steep falloff to dim edges
                     t = min(1.0, dist / max(1.0, half))
-                    edge_fade = max(0.0, 1.0 - dist / max(1.0, radius)) if radius > 0 else 1.0
-                    factor = (0.45 + 0.55 * t) * (0.9 + 0.1 * edge_fade)
+                    factor = 1.0 - 0.92 * (t ** 1.3)
                     canvas[i] = scale_color(color, factor)
                 pixels[i] = canvas[i]
             _show(pixels)
@@ -508,7 +511,7 @@ def firecrackers(pixels, start_color=(255, 0, 0), end_color=(255, 200, 0),
 
         # flash on (white explosion)
         for idx in active:
-            pixels[idx] = (255, 255, 255)
+            pixels[idx] = active_neutral()
         _show(pixels)
         _sleep(max(0.0, float(flash_on)))
 
@@ -555,9 +558,9 @@ def comets_explode(pixels, color=(255, 255, 255), explode_colors=((255, 0, 0), (
 
     # normalize explosion colors
     if not explode_colors or len(explode_colors) < 2:
-        explode_colors = ((255, 0, 0), (0, 255, 0))
+        explode_colors = themed_palette([(255, 0, 0), (0, 255, 0)])
     ec1 = normalize_color(explode_colors[0])
-    ec2 = normalize_color(explode_colors[1])
+    ec2 = normalize_color(explode_colors[1] if len(explode_colors) > 1 else explode_colors[0])
 
     mid_left = (n - 1) // 2
     mid_right = n // 2
@@ -634,7 +637,7 @@ def comets_explode(pixels, color=(255, 255, 255), explode_colors=((255, 0, 0), (
                 pixels[right_idx] = scale_color(color_right, factor)
 
         # bright center flash
-        center_flash = scale_color((255, 255, 255), intensity * 0.8)
+        center_flash = scale_color(active_neutral(), intensity * 0.8)
         if 0 <= mid_left < n:
             pixels[mid_left] = tuple(max(int(pixels[mid_left][k]), int(center_flash[k])) for k in range(3))
         if 0 <= mid_right < n:
@@ -675,7 +678,7 @@ def comets_explode_flashy(pixels, color=(255, 255, 255), explode_colors=((255, 0
     tail = max(1, int(tail))
 
     if not explode_colors or len(explode_colors) < 1:
-        explode_colors = ((255, 0, 0), (0, 255, 0))
+        explode_colors = themed_palette([(255, 0, 0), (0, 255, 0)])
     flash_palette = [normalize_color(x) for x in explode_colors]
 
     mid_left = (n - 1) // 2
@@ -747,12 +750,13 @@ def candy_cane(pixels, colors=None, group_size: int = 10, duration_ms: int = 600
     if n <= 0:
         return
 
+    default_palette = [(255, 0, 0), (255, 255, 255)]
     if colors is None:
-        palette = [(255, 0, 0), (255, 255, 255)]
+        palette = themed_palette(default_palette)
     else:
         palette = [normalize_color(c) for c in colors]
     if not palette:
-        palette = [(255, 0, 0), (255, 255, 255)]
+        palette = themed_palette(default_palette)
 
     group_size = max(1, int(group_size))
     iterations = max(1, int(iterations))
@@ -869,8 +873,8 @@ def wave(
     Moving wave bands across the strip.
 
     Each wave is `width` pixels wide, lightest at the center and darker toward
-    the edges. Waves cycle through ROYGBIV colors, with a slight brightness
-    variation from one wave to the next.
+    the edges. Waves cycle through ROYGBIV colors (or the active theme's palette),
+    with a slight brightness variation from one wave to the next.
     """
     n = _n(pixels)
     width = max(3, int(width))
@@ -879,7 +883,7 @@ def wave(
     bgc = normalize_color(bg)
 
     if colors is None:
-        palette = [
+        palette = themed_palette([
             (255, 0, 0),      # red
             (255, 127, 0),    # orange
             (255, 255, 0),    # yellow
@@ -887,9 +891,9 @@ def wave(
             (0, 0, 255),      # blue
             (75, 0, 130),     # indigo
             (148, 0, 211),    # violet
-        ]
+        ])
     else:
-        palette = [normalize_color(c) for c in colors] or [(255, 255, 255)]
+        palette = [normalize_color(c) for c in colors] or [active_neutral()]
 
     direction = str(direction).lower().strip()
     if direction in ("out", "right", "ltr", "forward"):
@@ -1231,8 +1235,8 @@ def firework(pixels, colors=None, color_steps: int = 40, color_wait: float = 0.0
 
     # 1. Smoothly rotate through a few colors on all pixels
     if colors is None:
-        # Default: a purple -> red -> orange burst (firework-like)
-        palette = [(128, 0, 128), (255, 0, 0), (255, 120, 0)]
+        # Default: a purple -> red -> orange burst (firework-like), or theme colors
+        palette = themed_palette([(128, 0, 128), (255, 0, 0), (255, 120, 0)])
     else:
         palette = [normalize_color(c) for c in colors]
         if len(palette) == 0:
@@ -1258,7 +1262,7 @@ def firework(pixels, colors=None, color_steps: int = 40, color_wait: float = 0.0
             chosen = random.sample(range(n), min(flash_pixels, n))
             pixels.fill(BLACK)
             for idx in chosen:
-                pixels[idx] = (255, 255, 255)
+                pixels[idx] = active_neutral()
             _show(pixels)
             _sleep(flash_on)
             pixels.fill(BLACK)
@@ -1544,11 +1548,13 @@ def bounce(pixels, colors=None, count: int = 2, size: int = 1, duration_ms: int 
         return
 
     if colors is None:
-        palette = [(255, 0, 0), (0, 180, 255), (255, 255, 0), (0, 255, 0), (255, 0, 255)]
+        palette = themed_palette([
+            (255, 0, 0), (0, 180, 255), (255, 255, 0), (0, 255, 0), (255, 0, 255),
+        ])
     else:
         palette = [normalize_color(c) for c in colors]
     if not palette:
-        palette = [(255, 255, 255)]
+        palette = [active_neutral()]
 
     count = max(1, int(count))
     size = max(1, int(size))
@@ -1710,17 +1716,17 @@ def cylon_multi(pixels, colors=None, duration_ms: int = 2500, iterations: int = 
     if n <= 0:
         return
     if n == 1:
-        c = normalize_color(colors[0]) if colors else (255, 0, 0)
+        c = normalize_color(colors[0]) if colors else themed_palette([(255, 0, 0)])[0]
         fill(pixels, c)
         _sleep(max(0.0, float(duration_ms) / 1000.0))
         return
 
     if colors is None:
-        palette = [(255, 0, 0), (0, 180, 255), (0, 255, 0), (255, 255, 0)]
+        palette = themed_palette([(255, 0, 0), (0, 180, 255), (0, 255, 0), (255, 255, 0)])
     else:
         palette = [normalize_color(c) for c in colors]
     if not palette:
-        palette = [(255, 0, 0)]
+        palette = themed_palette([(255, 0, 0)])
 
     tail = max(1, int(tail))
     iterations = max(1, int(iterations))
@@ -1839,16 +1845,27 @@ def color_morph(pixels, palettes=None, duration_s: float = 10.0, steps: int = 20
     if n <= 0:
         return
 
+    active = active_palette()
     if palettes is None:
-        palettes = [
-            [(0, 0, 40), (0, 40, 255), (0, 200, 255), (255, 255, 255)],
-            [(20, 0, 0), (180, 0, 0), (255, 120, 0), (255, 220, 80)],
-            [(0, 20, 0), (0, 120, 40), (120, 255, 80), (255, 255, 180)],
-            [(30, 0, 40), (120, 0, 180), (255, 60, 160), (255, 180, 220)],
-        ]
+        if active:
+            # Build dim-to-bright themed gradients, rotating through the palette
+            # so consecutive morphs stay within the active theme.
+            palettes = [
+                [scale_color(active[(k + j) % len(active)],
+                             0.25 + 0.75 * (j / max(1, len(active) - 1)))
+                 for j in range(len(active))]
+                for k in range(4)
+            ]
+        else:
+            palettes = [
+                [(0, 0, 40), (0, 40, 255), (0, 200, 255), (255, 255, 255)],
+                [(20, 0, 0), (180, 0, 0), (255, 120, 0), (255, 220, 80)],
+                [(0, 20, 0), (0, 120, 40), (120, 255, 80), (255, 255, 180)],
+                [(30, 0, 40), (120, 0, 180), (255, 60, 160), (255, 180, 220)],
+            ]
     palettes = [list(p) for p in palettes if p]
     if not palettes:
-        palettes = [[(0, 0, 0), (255, 255, 255)]]
+        palettes = [[BLACK, active_neutral()]]
     if len(palettes) == 1:
         palettes = palettes + palettes
 
@@ -1889,7 +1906,8 @@ def sunset(pixels, palettes=None, duration_s: float = 20.0, steps: int = 300,
         steps: Frames per transition.
         cycles: Number of times to cycle through the sunset progression.
     """
-    if palettes is None:
+    # With an active theme, let color_morph generate themed palettes instead.
+    if palettes is None and active_palette() is None:
         palettes = [
             [(10, 10, 60), (40, 40, 140), (120, 80, 160), (255, 160, 120)],   # dusk
             [(20, 0, 60), (120, 20, 120), (255, 80, 40), (255, 180, 60)],    # sunset
@@ -1918,16 +1936,20 @@ def lava_lamp(pixels, colors=None, blobs: int = 4, duration_s: float = 20.0,
         return
 
     if colors is None:
-        palette = [(255, 40, 0), (255, 120, 0), (255, 0, 60), (255, 200, 40)]
+        palette = themed_palette([(255, 40, 0), (255, 120, 0), (255, 0, 60), (255, 200, 40)])
     else:
         palette = [normalize_color(c) for c in colors]
     if not palette:
-        palette = [(255, 80, 0)]
+        palette = [active_neutral()]
 
     blobs = max(1, int(blobs))
     steps = max(1, int(steps))
     step_delay = max(0.0, float(duration_s)) / steps
     bg = normalize_color(background)
+    active = active_palette()
+    if active and max(bg[:3]) <= 15:
+        # Tint near-black backgrounds with the active theme instead of default red.
+        bg = scale_color(active[0], 0.05)
 
     # precompute blob parameters (position phase, speed, width, color)
     blob_params = []
@@ -1993,10 +2015,13 @@ def dual_gradient_sweep(pixels, left_colors=None, right_colors=None,
     if n <= 0:
         return
 
+    active = active_palette()
     if left_colors is None:
-        left_colors = [(0, 0, 0), (0, 40, 180), (0, 200, 255)]
+        left_colors = ([BLACK, active[0], active[min(1, len(active) - 1)]] if active
+                       else [(0, 0, 0), (0, 40, 180), (0, 200, 255)])
     if right_colors is None:
-        right_colors = [(0, 0, 0), (180, 30, 0), (255, 200, 0)]
+        right_colors = ([BLACK, active[-1], active[max(0, len(active) - 2)]] if active
+                        else [(0, 0, 0), (180, 30, 0), (255, 200, 0)])
 
     left = [normalize_color(c) for c in left_colors]
     right = [normalize_color(c) for c in right_colors]

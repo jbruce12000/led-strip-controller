@@ -35,11 +35,11 @@ for _path in (os.path.dirname(_SCRIPTS_DIR), _SCRIPTS_DIR):
 from pixelfx import colors, effects
 from pixelfx.utils import MockStrip
 
-from pixelfx_web import config, db, hardware, http_handler, simulator, strips, themes, ui
+from pixelfx_web import config, db, hardware, http_handler, random_palette, simulator, strips, themes, ui
 
 # Reload submodules so importlib.reload(scripts.controller) resets all state
 # (DB_PATH, SIM, SCHEDULER, ...) just as the single-file version did.
-for _mod in (config, themes, db, hardware, strips, simulator, http_handler, ui):
+for _mod in (config, random_palette, themes, db, hardware, strips, simulator, http_handler, ui):
     importlib.reload(_mod)
 
 # Re-exports: name -> owning module. Rebinding a name on scripts.controller
@@ -50,7 +50,12 @@ _EXPORTS = {
     config: ("NUM_PIXELS",),
     ui: ("HTML",),
     themes: (
-        "THEMES", "DEFAULT_THEME", "DEMO_OVERRIDES", "EXTRA_DEMOS", "_HIDDEN_EFFECTS",
+        "THEMES", "BUILTIN_THEMES", "DEFAULT_THEME", "DEMO_OVERRIDES", "EXTRA_DEMOS", "_HIDDEN_EFFECTS",
+        "THEME_COLOR_KEYS", "THEME_LIST_KEYS", "THEME_GRADIENT_KEYS", "THEME_GRADIENTS_KEY",
+        "THEME_CONFIG_KEYS", "derive_gradients",
+        "RANDOM_HARMONIES", "HARMONY_HUE_OFFSETS", "normalize_harmony", "color_distance",
+        "random_palette", "random_theme_config",
+        "theme_slug", "normalize_theme", "sync_from_records", "_parse_color",
         "discover_effects", "effect_param_schema", "coerce_effect_params",
         "apply_theme_to_spec", "_is_white_like", "_is_dark_like",
         "_themed_color_value", "_themed_colors_list",
@@ -65,6 +70,8 @@ _EXPORTS = {
         "delete_sequence", "reorder_sequences", "import_sequences",
         "normalize_strip", "list_strips", "get_strip", "get_active_strip",
         "save_strip", "set_active_strip", "delete_strip",
+        "list_themes", "get_theme", "sync_themes", "save_theme", "delete_theme", "reset_theme",
+        "generate_random_theme", "create_random_theme",
     ),
     hardware: (
         "HardwareOutput", "clear_hardware_output", "test_hardware",

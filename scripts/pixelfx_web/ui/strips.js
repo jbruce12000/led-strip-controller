@@ -185,7 +185,7 @@
     async function init() {
       const requestedTab = new URLSearchParams(location.search).get('tab');
       if (requestedTab) showTab(requestedTab);
-      await loadThemes();
+      await initThemeEditor();
       await loadEffects();
       toggleStepKind();
       renderSequenceItems();
@@ -194,5 +194,3 @@
       await loadSavedSequences();
       toggleGroupHoursInputs();
     }
-
-    init();

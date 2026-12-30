@@ -148,6 +148,26 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS themes (
+                id TEXT PRIMARY KEY,
+                label TEXT NOT NULL,
+                config_json TEXT NOT NULL,
+                is_builtin INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        # Seed default themes from themes.py once; later edits live only in the DB.
+        now = _now_iso()
+        for theme_id, cfg in themes.BUILTIN_THEMES.items():
+            conn.execute(
+                "INSERT OR IGNORE INTO themes (id, label, config_json, is_builtin, created_at, updated_at) "
+                "VALUES (?, ?, ?, 1, ?, ?)",
+                (theme_id, cfg["label"], json.dumps(cfg), now, now),
+            )
         # Older databases included a brightness column; effects now own brightness.
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(strips)").fetchall()}
         if "brightness" in columns:
@@ -227,10 +247,159 @@ def init_db() -> None:
         if "group_id" not in seq_columns:
             conn.execute("ALTER TABLE sequences ADD COLUMN group_id INTEGER")
         conn.commit()
+    sync_themes()
 
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+_THEME_COLUMNS = "id, label, config_json, is_builtin, created_at, updated_at"
+
+
+def _row_to_theme(row: sqlite3.Row) -> dict:
+    try:
+        config = json.loads(row["config_json"] or "{}")
+    except Exception:
+        config = {}
+    if not isinstance(config, dict):
+        config = {}
+    theme = {k: config.get(k) for k in themes.THEME_CONFIG_KEYS}
+    theme = themes.normalize_theme(theme, themes.BUILTIN_THEMES.get(row["id"]))
+    # Canonicalize to tuples so DB-loaded themes match built-in definitions.
+    for key in themes.THEME_COLOR_KEYS:
+        theme[key] = tuple(theme[key])
+    for key in themes.THEME_LIST_KEYS:
+        theme[key] = [tuple(c) for c in theme[key]]
+    for key in themes.THEME_GRADIENT_KEYS:
+        theme[key] = (tuple(theme[key][0]), tuple(theme[key][1]))
+    theme[themes.THEME_GRADIENTS_KEY] = [
+        (tuple(pair[0]), tuple(pair[1])) for pair in (theme[themes.THEME_GRADIENTS_KEY] or [])
+    ]
+    theme["id"] = row["id"]
+    theme["label"] = row["label"] or theme["label"]
+    theme["is_builtin"] = bool(row["is_builtin"])
+    theme["created_at"] = row["created_at"]
+    theme["updated_at"] = row["updated_at"]
+    return theme
+
+
+def list_themes() -> list[dict]:
+    with _db() as conn:
+        rows = conn.execute(
+            f"SELECT {_THEME_COLUMNS} FROM themes ORDER BY is_builtin DESC, label, id"
+        ).fetchall()
+        return [_row_to_theme(row) for row in rows]
+
+
+def get_theme(theme_id: str) -> dict | None:
+    with _db() as conn:
+        row = conn.execute(
+            f"SELECT {_THEME_COLUMNS} FROM themes WHERE id = ?", (str(theme_id),)
+        ).fetchone()
+        return _row_to_theme(row) if row else None
+
+
+def sync_themes() -> None:
+    """Load persisted themes into the active themes.THEMES catalog."""
+    themes.sync_from_records(list_themes())
+
+
+def save_theme(data: dict, theme_id: str | None = None) -> dict:
+    """Create or update a theme in the DB and refresh the active catalog."""
+    data = data or {}
+    now = _now_iso()
+    with _db() as conn:
+        existing = None
+        is_builtin = 0
+        if theme_id is not None:
+            theme_id = str(theme_id).strip()
+            row = conn.execute(
+                f"SELECT {_THEME_COLUMNS} FROM themes WHERE id = ?", (theme_id,)
+            ).fetchone()
+            if row:
+                existing = _row_to_theme(row)
+                is_builtin = int(existing["is_builtin"])
+                cfg = themes.normalize_theme(data, existing)
+            elif theme_id in themes.BUILTIN_THEMES:
+                is_builtin = 1
+                cfg = themes.normalize_theme(data, themes.BUILTIN_THEMES[theme_id])
+            else:
+                raise ValueError("Theme not found")
+        else:
+            base = themes.theme_slug(data.get("id") or data.get("label") or "")
+            theme_id = base
+            suffix = 2
+            while conn.execute("SELECT 1 FROM themes WHERE id = ?", (theme_id,)).fetchone():
+                theme_id = f"{base}_{suffix}"
+                suffix += 1
+            cfg = themes.normalize_theme(data)
+        config_json = json.dumps(cfg)
+        if existing is not None:
+            conn.execute(
+                "UPDATE themes SET label = ?, config_json = ?, updated_at = ? WHERE id = ?",
+                (cfg["label"], config_json, now, theme_id),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO themes (id, label, config_json, is_builtin, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (theme_id, cfg["label"], config_json, is_builtin, now, now),
+            )
+        conn.commit()
+    sync_themes()
+    saved = get_theme(theme_id)
+    if saved is None:
+        raise RuntimeError("Failed to save theme")
+    return saved
+
+
+def generate_random_theme(data: dict | None = None) -> dict:
+    """Generate a Coolors-style theme config without persisting it."""
+    data = data or {}
+    return themes.random_theme_config(
+        method=data.get("method"),
+        count=data.get("count", 5),
+        locked=data.get("locked"),
+        label=data.get("label"),
+    )
+
+
+def create_random_theme(data: dict | None = None) -> dict:
+    """Generate a random theme, save it to the DB, and refresh the active catalog."""
+    return save_theme(generate_random_theme(data))
+
+
+def delete_theme(theme_id: str) -> bool:
+    theme_id = str(theme_id)
+    with _db() as conn:
+        row = conn.execute("SELECT is_builtin FROM themes WHERE id = ?", (theme_id,)).fetchone()
+        if not row:
+            return False
+        if row["is_builtin"]:
+            raise ValueError("Built-in themes cannot be deleted")
+        conn.execute("DELETE FROM themes WHERE id = ?", (theme_id,))
+        conn.commit()
+    sync_themes()
+    return True
+
+
+def reset_theme(theme_id: str) -> dict | None:
+    """Restore a built-in theme's DB row from themes.py."""
+    theme_id = str(theme_id)
+    builtin = themes.BUILTIN_THEMES.get(theme_id)
+    if builtin is None:
+        return None
+    now = _now_iso()
+    with _db() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO themes (id, label, config_json, is_builtin, created_at, updated_at) "
+            "VALUES (?, ?, ?, 1, ?, ?)",
+            (theme_id, builtin["label"], json.dumps(builtin), now, now),
+        )
+        conn.commit()
+    sync_themes()
+    return get_theme(theme_id)
 
 
 def _linked_sequence_ids(conn: sqlite3.Connection, strip_id: int) -> list[int]:

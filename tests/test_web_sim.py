@@ -51,6 +51,27 @@ def test_html_has_separate_groups_tab(ws):
     assert 'id="savedGroups" class="saved-list"' in html
 
 
+def test_html_has_theme_editor_tab(ws):
+    html = ws.HTML
+    assert 'data-tab="themesTab"' in html
+    assert 'id="themesTab" class="tab-panel"' in html
+    assert "showTab('themesTab', this)" in html
+    assert 'id="thColorRows"' in html
+    assert 'id="savedThemes" class="saved-list"' in html
+    assert "function saveTheme()" in html
+    assert "function createColorCircle(" in html
+    assert "function openColorWheel(" in html
+    assert 'thGradA' not in html
+    assert 'Gradients are derived automatically from the palette colors.' in html
+    assert 'type="color"' not in html
+    assert 'id="thRandomHarmony"' in html
+    assert 'value="split_complementary"' in html
+    assert "function createRandomTheme()" in html
+    assert "function shuffleRandomPalette()" in html
+    assert "palette-lock" in html
+    assert "shuffleRandomPalette();" in html
+
+
 def test_effect_param_schema_and_coercion(ws):
     schema = ws.effect_param_schema("blink")
     names = {field["name"] for field in schema["fields"]}

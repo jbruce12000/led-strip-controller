@@ -15,6 +15,7 @@
     const cfgMetaEl = document.getElementById('cfgMeta');
 
     let THEMES = [];
+    let THEME_RECORDS = [];
     let EFFECTS = [];
     let effectParamCache = {};
     let currentSequenceId = null;
@@ -118,22 +119,29 @@
     }
 
     async function loadThemes() {
+      const selected = themeEl.value || localStorage.getItem('pixelfx-theme') || 'classic';
+      const selectedSeq = seqThemeEl.dataset.touched ? seqThemeEl.value : selected;
       try {
         const res = await fetch('/themes');
         const data = await res.json();
-        THEMES = (data.themes || []).map(t => ({ value: t.id, label: t.label }));
-        fillSelect(themeEl, THEMES, localStorage.getItem('pixelfx-theme') || data.default || 'classic');
-        fillSelect(seqThemeEl, THEMES, themeEl.value || data.default || 'classic');
+        THEME_RECORDS = data.themes || [];
+        THEMES = THEME_RECORDS.map(t => ({ value: t.id, label: t.label }));
+        fillSelect(themeEl, THEMES, selected);
+        fillSelect(seqThemeEl, THEMES, selectedSeq);
       } catch (err) {
         console.error('Failed to load themes:', err);
-        THEMES = [{value:'classic', label:'Classic'}];
+        THEME_RECORDS = [{ id: 'classic', label: 'Classic' }];
+        THEMES = [{ value: 'classic', label: 'Classic' }];
         fillSelect(themeEl, THEMES, 'classic');
         fillSelect(seqThemeEl, THEMES, 'classic');
       }
-      themeEl.addEventListener('change', () => {
-        localStorage.setItem('pixelfx-theme', themeEl.value);
-        if (seqThemeEl && !seqThemeEl.dataset.touched) seqThemeEl.value = themeEl.value;
-      });
-      seqThemeEl.addEventListener('change', () => { seqThemeEl.dataset.touched = '1'; });
+      if (!themeEl.dataset.themeListeners) {
+        themeEl.dataset.themeListeners = '1';
+        themeEl.addEventListener('change', () => {
+          localStorage.setItem('pixelfx-theme', themeEl.value);
+          if (seqThemeEl && !seqThemeEl.dataset.touched) seqThemeEl.value = themeEl.value;
+        });
+        seqThemeEl.addEventListener('change', () => { seqThemeEl.dataset.touched = '1'; });
+      }
     }
 

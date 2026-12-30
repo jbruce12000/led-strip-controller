@@ -27,6 +27,7 @@ __CSS__
 
   <div class="tabs">
     <button class="tab-btn active" data-tab="effectsTab" onclick="showTab('effectsTab', this)">Effects</button>
+    <button class="tab-btn" data-tab="themesTab" onclick="showTab('themesTab', this)">Themes</button>
     <button class="tab-btn" data-tab="sequenceTab" onclick="showTab('sequenceTab', this)">Sequences</button>
     <button class="tab-btn" data-tab="configTab" onclick="showTab('configTab', this)">Controllers</button>
     <button class="tab-btn" data-tab="groupsTab" onclick="showTab('groupsTab', this)">Groups</button>
@@ -47,6 +48,61 @@ __CSS__
         <span class="muted">Colors accept hex (<code>#ff0000</code>) or <code>r,g,b</code>.</span>
       </div>
       <div id="paramFields" class="row"></div>
+    </div>
+  </div>
+
+  <div id="themesTab" class="tab-panel">
+    <div class="panel">
+      <h2>Random theme generator</h2>
+      <div class="row" style="margin: 0;">
+        <label>Harmony
+          <select id="thRandomHarmony">
+            <option value="auto">Auto</option>
+            <option value="mono">Monochromatic</option>
+            <option value="analogous">Analogous</option>
+            <option value="complementary">Complementary</option>
+            <option value="split_complementary">Split complementary</option>
+            <option value="triadic">Triadic</option>
+            <option value="tetradic">Tetradic</option>
+            <option value="square">Square</option>
+          </select>
+        </label>
+        <button class="primary" onclick="createRandomTheme()">Generate random theme</button>
+        <button onclick="shuffleRandomPalette()">Shuffle unlocked</button>
+        <span class="muted">Lock palette circles below to hold colors in place, or press Space to shuffle unlocked colors.</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Theme editor</h2>
+      <div class="muted">Default themes are copied from <code>themes.py</code> into the database. Edits to them and all newly created themes are saved to the database.</div>
+      <div class="row" style="margin-top: 10px;">
+        <label>Theme name <input id="thName" type="text" value="New theme" /></label>
+        <button class="primary" onclick="saveTheme()">Save theme</button>
+        <button onclick="newTheme()">New</button>
+        <button onclick="previewTheme()">Preview</button>
+        <span class="muted" id="thMeta">Unsaved theme</span>
+      </div>
+      <div class="muted">Click any color circle to open the full-spectrum color wheel (hue, saturation, brightness, or type an exact hex value).</div>
+      <div id="thColorRows" class="theme-color-grid"></div>
+      <div style="margin-top: 12px;">
+        <div class="muted" style="margin-bottom: 6px;">Palette colors</div>
+        <div id="thPalette" class="theme-palette"></div>
+        <div class="row" style="margin: 6px 0 0;">
+          <button class="small" onclick="addPaletteColor()">+ Add color</button>
+          <button class="small" onclick="derivePalette()">Derive from named colors</button>
+        </div>
+      </div>
+      <div class="muted" style="margin-top: 6px;">Gradients are derived automatically from the palette colors.</div>
+      <div class="row">
+        <span class="muted">Preview:</span>
+        <div id="thPreview" class="theme-preview"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Saved themes</h2>
+      <div id="savedThemes" class="saved-list"></div>
     </div>
   </div>
 
@@ -210,6 +266,7 @@ __CSS__
 
   <script>
 __JS__
+    init();
   </script>
 </body>
 </html>
